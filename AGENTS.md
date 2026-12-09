@@ -5,8 +5,14 @@ MOZART Lecture est une plateforme de lecture pour l’enseignement. Les visiteur
 ## Sources de travail
 
 - Consulter `docs/vision.md`, `docs/PRD.md` et la story dans `docs/epics/` dès que ces documents sont disponibles. Utiliser les contrats du kit de l’atelier comme référence pour l’intégration et la recette.
-- Consulter `atelier-microservices-overleaf/main.tex` pour les exigences, les responsabilités des services et les décisions proposées. Signaler les écarts entre les sources avant de modifier un contrat partagé.
-- Pour la passerelle, lire `atelier-microservices-overleaf/.agents/skills/passerelle-mozart/SKILL.md`.
+- Sur le poste de l’atelier, consulter `../atelier-microservices-overleaf/main.tex` pour les exigences, les responsabilités des services et les décisions proposées.
+- Pour la passerelle, utiliser le skill du dépôt `.agents/skills/passerelle-mozart/SKILL.md`.
+
+## Sessions Codex et rendu
+
+Ouvrir Codex à la racine de ce dépôt pour chaque séance. Après la séance et avant le rendu, lancer `./scripts/export-codex-sessions.ps1` depuis PowerShell. Le script conserve une copie locale des journaux JSONL associés à cette racine dans `codex_sessions/sessions/`. Relancer l’export sur chaque poste utilisé et réunir les copies pour le rendu.
+
+Pour préparer l’archive, inclure les sessions du projet, le dossier Git, le code, la documentation, ce fichier et le skill de la passerelle. Relire les journaux avant remise, car ils peuvent contenir des échanges et des sorties de commandes.
 
 ## Organisation du dépôt
 
