@@ -21,7 +21,7 @@
 \renewcommand{\arraystretch}{1.16}
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 \newcommand{\ex}[2]{\subsection*{Exercice #1 · #2}}
-\newcommand{\q}[2]{\par\noindent\textbf{\textcolor{petrole}{Q#1. #2}}\par\nobreak}
+\newcommand{\q}[2]{\par\addvspace{5pt}\noindent\textbf{\textcolor{petrole}{Q#1. #2}}\\*}
 \newcommand{\code}[1]{\texttt{\small #1}}
 \begin{document}
 {\large\color{petrole} Atelier microservices\par}
@@ -35,7 +35,7 @@
 
 \textbf{Visiteur (implicite).} Consulter le catalogue, créer un compte étudiant et se connecter.
 
-La direction des études exprime le besoin. Le service informatique fixe la pile et exploite la plateforme. Dans le message, \underline{rapide et sécurisé} désigne des qualités, \underline{Next.js, NestJS, PostgreSQL, MongoDB, Kafka et Docker} des contraintes et \underline{application mobile} une évolution.
+La direction des études exprime le besoin. Le service informatique fixe la pile et exploite la plateforme. Dans le message, \underline{rapide et sécurisé} désigne des qualités, \underline{Next.js}, \underline{NestJS}, \underline{PostgreSQL}, \underline{MongoDB}, \underline{Kafka} et \underline{Docker} des contraintes et \underline{application mobile} une évolution.
 
 \ex{1.2}{Exigences fonctionnelles}
 \small
@@ -108,7 +108,7 @@ Il fixe les critères de livraison. Sans limite explicite, un agent peut ajouter
 \node[infra] (pg2) at (4,-3.4) {PostgreSQL\\catalogue \(\times\)};
 \node[infra] (mongo) at (8.1,-3.4) {MongoDB + GridFS \(\times\)};
 \node[infra] (pg3) at (12.15,-3.4) {PostgreSQL\\demandes + outbox \(\times\)};
-\node[infra,minimum width=10.8cm] (k) at (7.1,-5.1) {Kafka KRaft \(\times\) · trois topics};
+\node[infra,minimum width=8cm] (k) at (5.65,-5.1) {Kafka KRaft \(\times\) · trois topics};
 \node[app] (w) at (8.1,-6.75) {traitement\\worker \(\times N\)};
 \draw[flux] (nav) -- node[lib,above]{1, 5 · HTTP} (web);
 \draw[flux] (web) -- node[lib,above]{1, 5 · HTTP} (gw);
@@ -122,22 +122,171 @@ Il fixe les critères de livraison. Sans limite explicite, un agent peut ajouter
 \draw[http] (cat) -- node[lib,right]{SQL} (pg2);
 \draw[flux] (con) -- node[lib,right]{MongoDB} (mongo);
 \draw[flux] (req) -- node[lib,right]{SQL} (pg3);
-\draw[event] (con.south west) -- (6.55,-4.75) node[lib,above left]{Kafka · import};
-\draw[event] (2.55,-4.75) -- (cat.south west) node[lib,pos=.49,left]{Kafka · import};
-\draw[flux,dashed] (req.south west) -- (10.57,-4.75) node[lib,pos=.57,left]{3 · Kafka};
-\draw[flux,dashed] (11.4,-4.75) -- (req.south west) node[lib,pos=.25,left]{4 · Kafka};
+\draw[event] (con.south west) -- ++(0,-.45) -| (6.55,-4.77);
+\draw[event] (2.65,-4.77) |- (cat.south west);
+\draw[flux,dashed] (req.west) -- ++(-.26,0) |- (9.66,-4.97) node[lib,pos=.73,right]{3};
+\draw[flux,dashed] (9.66,-5.23) -| (9.99,-2.30) -- ([yshift=-3mm]req.west) node[lib,pos=.55,above]{4};
 \draw[flux,dashed] (7.55,-5.43) -- node[lib,left]{3 · Kafka} ([xshift=-5.5mm]w.north);
 \draw[flux,dashed] ([xshift=5.5mm]w.north) -- node[lib,right]{4 · Kafka} (8.65,-5.43);
-\draw[flux] (w.east) -- ++(.73,0) |- node[lib,pos=.16,right]{4 · HTTP interne} (con.east);
+\draw[flux] (w.east) -- (9.79,-6.75) |- (con.east);
+\node[lib,anchor=west] at (9.79,-6.63) {4 · HTTP interne};
 \end{tikzpicture}
 \end{center}
 
 \textcolor{azur}{\textbf{Parcours du résumé.}} 1. Le BFF envoie la demande. 2. Le service requetes écrit la demande et l’outbox, puis répond 202. 3. Kafka remet la demande au worker. 4. Le worker lit le chapitre, stocke le résultat et publie le statut final. 5. Le BFF interroge le suivi, puis récupère le résumé.
 
-Les rectangles arrondis entourent les applications réplicables. Les croix signalent les bases et le broker dans un déploiement à instance unique. Un répartiteur unique constitue aussi un point de panne. La figure 4 expose ce même risque avec une passerelle unique.
+Les flèches en pointillés sont des échanges Kafka. Le brun marque l’import. Les rectangles arrondis entourent les applications réplicables. Les croix signalent les bases et le broker à instance unique. Un répartiteur unique constitue aussi un point de panne.
 
 \q{4}{Flux et couplage temporel}
 La lecture utilise HTTP synchrone, car l’étudiant attend le texte. Le résumé et l’audio donnent lieu à une acceptation HTTP, puis à un traitement Kafka asynchrone. L’import reçoit le fichier en HTTP. Un événement met ensuite le catalogue à jour, même si le catalogue était indisponible lors de l’envoi, sous réserve que l’événement ait été publié.
 
 \q{5}{Titres des livres dans « Mes demandes »}
 Le BFF peut lire les titres via l’API du catalogue. Cela ajoute des appels et de la latence. Une projection alimentée par événements rend la lecture locale, au prix de données dupliquées et d’un délai de mise à jour.
+
+\newpage
+\q{6}{Choix des bases}
+PostgreSQL convient aux contraintes et transactions des comptes, fiches et demandes. MongoDB représente les chapitres sous forme de documents. GridFS permet de lire l’audio par plages. Tout mettre dans PostgreSQL impose de gérer le découpage et la lecture partielle des fichiers. Tout mettre dans MongoDB reste possible, mais la cohérence des données relationnelles demande davantage de contrôles applicatifs.
+
+\q{7}{Panne de la passerelle}
+Une instance unique bloque toute l’API si elle tombe. Des réplicas sans état derrière un répartiteur redondant maintiennent le point d’entrée. Les sondes retirent les instances indisponibles.
+
+\q{8}{Confiance dans les en-têtes}
+Les services acceptent les en-têtes d’identité si l’appel provient d’une passerelle de confiance. Le réseau Docker isole les services. La passerelle supprime les valeurs reçues et les reconstruit à partir du jeton vérifié. En production, le mTLS permet d’authentifier le service appelant. Le mécanisme exact de MOZART 1.0 reste à vérifier dans la section 8.5.2 du cours.
+
+\section*{3. Services et contrats}
+\ex{3.1}{Responsabilités et échanges}
+\small
+\begin{tabularx}{\linewidth}{@{}p{2.0cm}YY@{}}
+\toprule
+Composant & Responsabilité et données & Appels ou événements\\
+\midrule
+Web / BFF & Pages et session en cookie. Aucune base. & Reçoit le navigateur et appelle gateway en HTTP.\\
+Gateway & Jetons, routage, débit et corrélation. Aucune base. & Reçoit le BFF. Joint auth, catalogue, contenu et requetes en HTTP.\\
+Auth & Comptes, hachages et clés de signature en PostgreSQL. & Inscription, connexion, profil et publication des clés publiques pour gateway.\\
+Catalogue & Fiches et recherche en PostgreSQL. & Reçoit gateway. Consomme l’événement d’import.\\
+Contenu & Chapitres et résultats en MongoDB. Audio dans GridFS. & Reçoit gateway et le worker. Publie l’événement d’import.\\
+Requetes & Demandes, statuts et outbox en PostgreSQL. & Reçoit gateway. Publie les soumissions et consomme les statuts.\\
+Traitement & Produit un résumé ou un WAV. Aucune base. & Consomme les soumissions, appelle contenu et publie les statuts.\\
+\bottomrule
+\end{tabularx}
+
+\textbf{Topics Kafka.} \code{mozart.contenu.importe} : 3 partitions, clé \code{livreId}. \code{mozart.requetes.soumises} : 6 partitions, clé \code{requeteId}. \code{mozart.requetes.statuts} : 3 partitions, clé \code{requeteId}. L’enveloppe porte un identifiant d’événement, une version et un \code{correlationId}.
+
+\newpage
+\subsection*{Routes de l’API}
+\small
+Préfixe commun \code{/api/v1}. Les erreurs suivent Problem Details. Chaque réponse porte \code{x-request-id}.\par
+\begin{tabularx}{\linewidth}{@{}p{1.8cm}Y p{4.15cm}@{}}
+\toprule
+Service & Méthodes et chemins & Accès\\
+\midrule
+Auth & \code{POST /auth/inscription}, \code{POST /auth/connexion}, \code{GET /auth/moi} & Deux POST publics. Profil privé.\\
+Catalogue & \code{GET /livres}, \code{GET /livres/\{id\}}, \code{POST /livres} & GET publics. POST enseignant.\\
+Contenu & \code{PUT /livres/\{id\}/contenu}, \code{GET /livres/\{id\}/chapitres}, \code{GET} \code{/livres/\{id\}/chapitres/}\allowbreak\code{\{numero\}}, \code{GET /resultats/\{id\}}, \code{GET /medias/\{id\}} & PUT enseignant. Liste des chapitres publique. Autres GET réservés aux comptes connectés.\\
+Requetes & \code{POST /requetes}, \code{GET /requetes}, \code{GET /requetes/\{id\}} & Connecté. Lecture de la demande réservée à son propriétaire.\\
+\bottomrule
+\end{tabularx}
+\normalsize
+\q{9}{Fusionner catalogue et contenu}
+Une fusion réduit les échanges entre services. Elle oblige à déployer et à dimensionner ensemble la recherche, les textes et le flux audio.
+
+\q{10}{Worker sans API publique ni base}
+Le worker reçoit ses tâches par Kafka et confie les résultats à contenu. Son absence d’état local facilite la réplication. Le nombre de partitions limite les instances actives du groupe.
+
+\q{11}{Clé de partition}
+Avec \code{livreId}, toutes les demandes du même livre arrivent sur une partition. Un seul consommateur du groupe absorbe ce pic. \code{requeteId} répartit mieux cette charge.
+
+\q{12}{Contrat avant le code}
+Le contrat fixe les formats, les routes, les erreurs et les événements. Les équipes avancent en parallèle. L’agent s’appuie sur des règles explicites et vérifie son code avec la recette.
+
+\q{13}{Demande d’un autre étudiant}
+Le code 404 masque l’existence de la demande. Un 403 indiquerait que cet identifiant correspond à une ressource protégée.
+
+\q{14}{Double clic et idempotence}
+L’interface désactive le bouton pendant l’envoi et réutilise la même clé en cas de nouvel essai. La passerelle transmet la clé et l’identité vérifiée. Le service impose l’unicité du couple utilisateur et clé. Il crée la demande et l’outbox dans une transaction. En cas de répétition, il renvoie la demande existante.
+
+\newpage
+\section*{4. Décisions d’architecture}
+\ex{4.1}{Trois ADR}
+\textbf{ADR-01 · Kafka et outbox de soumission (proposé).}
+Un traitement peut durer jusqu’à une minute. La demande et le message sont écrits ensemble. Le serveur répond 202, puis un relais publie dans Kafka. Les pics sont absorbés, et les consommateurs doivent être idempotents. L’appel HTTP direct est écarté, car il lie la soumission à la disponibilité du worker. \emph{Écart avec la référence : aucun sur la soumission.}
+
+\textbf{ADR-02 · Outbox d’import (proposé).}
+Le catalogue doit recevoir un événement après l’écriture des chapitres. On propose d’écrire les chapitres et l’outbox dans une transaction MongoDB sur un replica set. Un relais publie ensuite l’événement. La publication directe est écartée, car une panne Kafka peut laisser le catalogue obsolète. La transaction et le relais ajoutent un coût. \emph{Écart avec la référence : une outbox pour contenu.}
+
+\textbf{ADR-03 · Passerelle redondante (proposé).}
+La panne de l’entrée API bloque tous les parcours. Deux réplicas derrière un répartiteur redondant permettent de tolérer la perte d’une instance. Une limite de débit globale demande un compteur partagé. L’instance unique est écartée pour la production. \emph{Écart avec la référence : réplication et répartition explicites.}
+
+\q{15}{Deux différences avec la figure 4}
+La figure utilise une publication directe pour l’import. L’outbox facilite la reprise après une panne Kafka. La figure montre aussi une passerelle unique. La redondance est préférable en production pour maintenir l’accès pendant une panne. Le kit commun reste la référence de la recette de l’atelier.
+
+\newpage
+\section*{5. Contexte de l’agent}
+\ex{5.1}{Compléments proposés pour le PRD}
+La comparaison s’appuie sur les extraits du kit dans l’énoncé. Le PRD précise la pile, les jalons et les contrats de référence. La spécification de la partie 1 détaille davantage les acteurs, les cas d’erreur et les conditions de mesure.
+\begin{itemize}
+\item \textbf{Critère EF-05.} Deux soumissions simultanées avec la même clé pour le même utilisateur renvoient le même identifiant. Elles produisent une demande et une entrée d’outbox.
+\item \textbf{Hypothèse.} Les essais prennent 200 étudiants actifs durant l’heure de pointe comme base de dimensionnement.
+\item \textbf{Risque.} Une indisponibilité Kafka pendant l’import peut laisser des chapitres stockés sans mise à jour du catalogue. Surveiller le décalage entre import et publication.
+\end{itemize}
+\textbf{Entrée proposée pour le journal.} Ajout d’un test de concurrence, d’une hypothèse de charge et d’un risque lié à l’import. Ces ajouts se rattachent au PRD existant.
+
+\ex{5.2}{Skill de la passerelle}
+Le projet Overleaf contient \code{SKILL.md}. L’archive place aussi ce fichier dans les dossiers attendus par Codex et Claude Code. Le nom YAML est \code{passerelle-mozart}.
+
+\textbf{Routage.} Utiliser la table de la partie 3. Prioriser les sous-chemins \code{/contenu} et \code{/chapitres} sous \code{/livres/\{id\}}, qui vont vers contenu. Envoyer aussi \code{/resultats} et \code{/medias} vers contenu. Refuser les routes hors contrat, \code{/internal} et \code{/.well-known} avec 404.
+
+\textbf{Identité.} Supprimer les en-têtes entrants \code{x-utilisateur-*}. Pour une route réservée, vérifier avec \code{jose} le jeton RS256 et le JWKS mis en cache. Exiger l’émetteur \code{mozart-auth}, l’audience \code{mozart} et une expiration valide. Renvoyer 401 si la vérification échoue. Déduire ensuite l’identifiant et le rôle du jeton vérifié. Les services vérifient les droits métier.
+
+\textbf{Relais.} Propager un \code{x-request-id} valide et appliquer la limite de débit configurée. Relayer les fichiers et l’audio en flux. Conserver les en-têtes de plage et les statuts 206 et 416. Le délai amont est de 10 s. Une défaillance donne 502 ou 504 au format Problem Details.
+
+\q{16}{Règles communes et skills}
+\code{AGENTS.md} contient les règles communes. Les skills chargent les consignes du domaine utile. Un agent qui modifie une page peut se concentrer sur les règles de l’interface.
+
+\q{17}{Versions et Context7}
+Des versions choisies séparément peuvent être incompatibles ou utiliser des API différentes. Le PRD fixe la pile. Context7 permet de retrouver la documentation de la version retenue.
+
+\q{18}{Trois risques liés à l’agent}
+\textbf{Contrats divergents} : schémas et recette commune. \textbf{Versions incompatibles} : PRD et Context7. \textbf{Pannes ou doublons mal gérés} : skill Kafka, tests et expériences de reprise.
+
+\q{19}{Recette sur la simulation}
+Elle valide les réponses du simulateur pour les scénarios couverts. La persistance, le réseau interservices et les garanties Kafka demandent une recette sur les vrais services.
+
+\newpage
+\section*{6. Interface web}
+\small
+\q{20}{Passage par le BFF}
+Le navigateur parle au même domaine. Le cookie \code{HttpOnly} empêche JavaScript de lire le jeton. Le BFF masque l’adresse interne de la passerelle. Il ajoute un saut réseau et doit gérer la session et les protections liées aux cookies.
+
+\q{21}{Composants serveur et client}
+Le catalogue récupère ses données et rend la page côté serveur. Les contrôles interactifs, le suivi périodique et le lecteur audio personnalisé utilisent des composants client. Ils ont besoin d’état, d’événements ou d’API du navigateur.
+
+\q{22}{Limites du simulateur}
+Les vrais services introduisent des délais variables, des pannes, des reprises Kafka et des erreurs entre services. L’intégration doit aussi vérifier la persistance, les permissions et l’audio en flux.
+
+\section*{7. Intégration et expériences}
+\emph{Q23 à Q26 décrivent les comportements attendus. Les expériences restent à mesurer sur le système déployé.}
+
+\q{23}{Huit instances de traitement}
+Six au maximum ont une partition assignée dans le groupe. Les deux autres sont inactives. Pour dépasser six consommateurs actifs, augmenter le nombre de partitions et vérifier les effets sur la répartition et l’ordre.
+
+\q{24}{Arrêt du traitement}
+Les nouvelles demandes restent « en attente ». Une tâche interrompue peut rester « en cours » jusqu’à la reprise. L’interface peut signaler un délai anormal. Le système peut surveiller le retard Kafka et redémarrer les workers défaillants.
+
+\q{25}{Arrêt de Kafka}
+PostgreSQL valide la demande et l’outbox ensemble. Le relais publie après le redémarrage. Sans outbox, une publication ratée peut laisser une demande bloquée. Pour l’import, des chapitres peuvent être présents alors que la fiche reste en brouillon ou contient des données obsolètes.
+
+\q{26}{Rejeu des messages}
+Traitement réutilise \code{requeteId} pour enregistrer un résultat. Contenu impose son unicité et renvoie le résultat existant en cas de répétition. Requetes ignore les événements déjà pris en compte et les transitions obsolètes. Les offsets sont validés après traitement.
+
+\q{27}{Vérification et rotation des jetons}
+La passerelle vérifie la signature RS256 avec la clé publique du JWKS en cache. Pendant la panne d’auth, les jetons encore valides passent si leur clé est disponible. Une nouvelle connexion est indisponible. Lors d’une rotation, publier un nouveau \code{kid} et conserver l’ancienne clé jusqu’à l’expiration des jetons associés. La passerelle actualise son cache selon le besoin.
+
+\q{28}{Mutualisation des résultats}
+Réserver un seul calcul par livre, chapitre, type, révision du contenu et version de l’algorithme ou de la voix. Chaque demande garde son propriétaire et référence le résultat partagé. Un réimport change la révision et déclenche un nouveau calcul à la prochaine demande.
+
+\q{29}{Résultats et médias non personnels}
+Le partage convient à une œuvre publique et à une sortie générique. Si le résultat devient personnel, contrôler les droits à chaque lecture du résultat et du média. Restreindre le partage et définir une durée de conservation.
+
+{\small\color{petrole}\textbf{Source} · N. Kerzazi, \emph{Atelier microservices et vibe coding — MOZART Lecture}, 2026.}
+\end{document}
