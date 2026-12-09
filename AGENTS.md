@@ -11,7 +11,7 @@ MOZART Lecture est une plateforme de lecture pour l’enseignement. Les visiteur
 ## Organisation du dépôt
 
 - `apps/` contient les applications. `apps/web/` accueille l’interface Next.js et son BFF. `apps/gateway/` accueille le point d’entrée NestJS de l’API.
-- Les dossiers `users-service`, `bookings-service`, `files-service` et `ai-service` viennent de l’exemple générique de la page 8 des consignes. Pour les noms et les responsabilités des applications à implémenter, suivre le PRD et le kit MOZART.
+- Sous `apps/`, `auth/` gère les comptes, `catalogue/` les fiches, `contenu/` les chapitres et médias, et `requetes/` les demandes et leur suivi. Le worker `traitement/` consomme les soumissions Kafka et produit les résumés et les audios.
 - `packages/` accueille les types, schémas et configurations partagés. Garder la logique métier dans le service qui en est responsable.
 - `docs/` rassemble la vision, le PRD et les stories. `e2e/` accueille les scénarios de bout en bout.
 

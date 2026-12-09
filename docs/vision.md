@@ -22,4 +22,4 @@ L’application mobile native, les recommandations personnalisées et les annota
 - Un enseignant peut importer une œuvre et vérifier que sa fiche apparaît dans le catalogue après publication.
 - Un étudiant connecté peut ouvrir un chapitre et lire son texte.
 - Un étudiant peut demander un résumé ou une version audio, suivre l’avancement, puis lire le résumé ou écouter l’audio une fois le résultat disponible.
-- Chaque étudiant retrouve ses demandes dans son historique. L’accès aux demandes et aux résultats privés est réservé au compte qui les a demandés.
+- Chaque étudiant retrouve ses propres demandes dans son historique. Les étudiants connectés peuvent consulter un même résumé ou audio générique d’une œuvre publique, tout en gardant leur suivi individuel privé.

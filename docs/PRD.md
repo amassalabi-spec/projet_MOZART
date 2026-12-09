@@ -25,7 +25,7 @@ Les exigences indispensables définissent le parcours de livraison initial. L’
 | Domaine | Exigence | Vérification |
 | --- | --- | --- |
 | Performance | Le 95e percentile des temps de réponse du catalogue à la passerelle est inférieur à 300 ms avec 50 clients simultanés. | Exécuter un test de charge sur la lecture du catalogue et relever le p95. |
-| Sécurité | Les opérations d’import sont réservées aux enseignants. Chaque étudiant accède à ses demandes et à ses résultats privés. La passerelle refuse les routes internes. | Essayer l’import avec un compte étudiant, puis vérifier l’isolation avec deux comptes et appeler une route interne par la passerelle. |
+| Sécurité | L’import est réservé aux enseignants. Les demandes sont privées. Les résultats et médias génériques d’œuvres publiques sont accessibles aux comptes connectés. La passerelle refuse les routes internes. | Tester l’import avec un compte étudiant, l’accès croisé à une demande, la lecture anonyme d’un média et le refus d’une route interne. |
 | Fiabilité | Une demande acceptée pendant une indisponibilité de Kafka atteint un état final après la reprise. Une redélivrance ne crée pas de résultat en double. | Arrêter le broker, soumettre une demande valide, le relancer puis vérifier le traitement. Rejouer un événement et vérifier l’unicité du résultat. |
 | Accessibilité | La lecture et le suivi sont utilisables au clavier à 360 px de large. | Vérifier le focus, l’accès aux commandes et l’absence de défilement horizontal. |
 | Interopérabilité | Les erreurs HTTP utilisent `application/problem+json`. La passerelle propage `x-request-id`. | Contrôler le type de contenu, le corps des erreurs et l’identifiant de corrélation sur les réponses. |
@@ -45,7 +45,7 @@ Le navigateur passe par l’application Next.js et son BFF. Le BFF gère la sess
 | Requêtes | Soumission, idempotence, états, historique et outbox | NestJS, PostgreSQL |
 | Traitement | Production du résumé ou du WAV, enregistrement du résultat dans Contenu et publication du statut | Worker NestJS, Kafka en mode KRaft |
 
-Les versions exactes des outils sont à confirmer avec le kit de l’atelier au moment de l’initialisation des manifestes.
+Les répertoires applicatifs sont `apps/web`, `apps/gateway`, `apps/auth`, `apps/catalogue`, `apps/contenu`, `apps/requetes` et `apps/traitement`. Les versions exactes restent à confirmer à l’initialisation des manifestes.
 
 ## Contrats d’intégration
 
@@ -64,6 +64,8 @@ La lecture est synchrone. Pour un résumé ou un audio, Requêtes enregistre la 
 | `mozart.requetes.statuts` | 3 | `requeteId` | Le worker transmet la progression ou l’issue du traitement à Requêtes. |
 
 Chaque enveloppe d’événement porte un identifiant, une version et un `correlationId`.
+
+L’atelier décrit la mutualisation des sorties génériques. Deux demandes pour le même livre, le même chapitre, le même type de résultat, la même révision du contenu et la même version de l’algorithme ou de la voix peuvent référencer un résultat commun. Chaque demande conserve son propriétaire. Après réimport, la nouvelle révision déclenche un nouveau calcul à la prochaine demande.
 
 ## Jalons et recette
 
