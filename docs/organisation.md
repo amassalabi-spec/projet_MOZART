@@ -1,0 +1,48 @@
+# Organisation du travail en équipe
+
+Cette répartition sépare l'interface et les responsabilités backend. Les
+numéros EF restent ceux du PRD : une même exigence peut nécessiter un travail
+dans plusieurs lots.
+
+## Lot A — Frontend
+
+**Périmètre :** `apps/web`.
+
+- Prendre en charge l'interface complète correspondant aux EF-01 à EF-07 :
+  comptes, catalogue, lecture, publication, demandes, résultats et historique.
+- Implémenter le BFF Next.js et la session navigateur `HttpOnly`.
+- Utiliser des mocks alignés sur le PRD et les contrats validés pour avancer
+  avant la disponibilité des APIs.
+- Intégrer le frontend uniquement au BFF ; le BFF appelle la passerelle.
+
+## Lot B — Identité, gateway et catalogue
+
+**Périmètre :** `apps/gateway`, `apps/auth`, `apps/catalogue`.
+
+- Implémenter l'inscription, la connexion et les données de compte (EF-01).
+- Implémenter le routage, la vérification d'identité et la corrélation à la
+  passerelle.
+- Implémenter le catalogue public et la recherche (EF-02).
+- Coordonner avec le lot A sur les contrats consommés par le BFF.
+
+## Lot C — Contenu et parcours asynchrones
+
+**Périmètre :** `apps/contenu`, `apps/requetes`, `apps/traitement`.
+
+- Implémenter lecture et publication par chapitre/œuvre (EF-03/04).
+- Implémenter les demandes, leur suivi, l'idempotence et l'historique
+  (EF-05/07).
+- Implémenter la génération et l'accès aux résultats (EF-06), avec outbox,
+  Kafka et écritures idempotentes.
+- Coordonner les contrats de contenu, demandes et événements avec les lots A/B.
+
+## Règles de collaboration
+
+1. Avant de coder, assignez les issues et confirmez les contrats de la story.
+2. Une story par branche, basée sur `main`, puis une pull request vers `main`.
+3. Les changements de contrat ou de statut sont discutés et documentés avant
+   que les producteurs et consommateurs soient modifiés.
+4. Les secrets, fichiers `.env` et documents sans droit de redistribution ne
+   sont jamais ajoutés à Git.
+5. Chaque lot valide ses critères d'acceptation et les tests pertinents ; la
+   recette de bout en bout est faite ensemble.
