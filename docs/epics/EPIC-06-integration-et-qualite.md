@@ -20,6 +20,7 @@ En tant que membre de l’équipe, je veux des erreurs cohérentes et corrélée
 - **Étant donné** un appel géré par la passerelle qui aboutit à une erreur HTTP, **quand** je vérifie la réponse, **alors** elle respecte Problem Details, utilise `application/problem+json` et contient `x-request-id`.
 - **Étant donné** un identifiant `x-request-id` valide sur un appel public, **quand** la passerelle relaie l’appel, **alors** elle le transmet au service et le restitue dans la réponse.
 - **Étant donné** une route interne, **quand** un client tente de l’appeler par la passerelle, **alors** la passerelle refuse l’accès et ne relaie pas l’appel.
+- **Étant donné** un service appelé qui ne répond pas avant le délai configuré, **quand** la requête expire, **alors** l’appel échoue explicitement et ne reste pas bloqué sans limite.
 
 ## STORY-06.3 — Vérifier la reprise et les redélivrances Kafka
 
@@ -45,3 +46,12 @@ En tant que visiteur, je veux que la consultation du catalogue reste rapide quan
 En tant qu’étudiant qui navigue au clavier, je veux pouvoir lire un chapitre et consulter le suivi sur un écran étroit.
 
 - **Étant donné** une fenêtre de 360 px de large, **quand** je parcours les pages de lecture et de suivi au clavier, **alors** les commandes sont accessibles, le focus est visible et le contenu ne demande aucun défilement horizontal.
+
+## STORY-06.6 — Vérifier l’acceptation asynchrone et l’échelle des workers
+
+**Priorité** · Indispensable
+
+En tant que membre de l’équipe, je veux vérifier que l’API accepte rapidement les demandes et que le traitement utilise les partitions Kafka disponibles.
+
+- **Étant donné** 500 demandes en attente de traitement, **quand** un étudiant soumet une nouvelle demande valide, **alors** l’API répond en moins de 200 ms sans attendre un worker.
+- **Étant donné** un topic de demandes à 6 partitions, **quand** je lance 1, 2 puis 6 workers dans le même groupe, **alors** au plus 1, 2 puis 6 workers consomment activement, et toutes les demandes atteignent un état terminal sans résultat visible en double.

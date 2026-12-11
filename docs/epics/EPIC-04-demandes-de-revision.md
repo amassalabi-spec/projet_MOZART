@@ -9,7 +9,7 @@ Permettre aux étudiants de demander un résumé ou un audio et de suivre le tra
 En tant qu’étudiant connecté, je veux demander un résumé ou un audio depuis un chapitre pour disposer d’un support de révision.
 
 - **Étant donné** un chapitre accessible, **quand** je demande un résumé ou un audio, **alors** l’API renvoie `202` et une adresse de suivi. La demande et son message à publier sont enregistrés dans une même transaction.
-- **Étant donné** deux soumissions du même compte avec la même clé d’idempotence, **quand** elles sont traitées successivement ou simultanément, **alors** elles renvoient le même identifiant et une seule demande ainsi qu’une seule entrée d’outbox sont enregistrées.
+- **Étant donné** deux soumissions identiques du même compte avec la même clé d’idempotence, **quand** elles sont traitées successivement ou simultanément, **alors** elles renvoient le même identifiant et ne créent ni demande ni événement d’outbox en double pour chaque sortie demandée.
 
 ## STORY-04.2 — Produire un résultat en arrière-plan
 

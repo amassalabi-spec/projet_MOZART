@@ -34,6 +34,8 @@ dans plusieurs lots.
   (EF-05/07).
 - Implémenter la génération et l'accès aux résultats (EF-06), avec outbox,
   Kafka et écritures idempotentes.
+- Appliquer le plafond d'import de 10 MiB et réserver chaque résultat au
+  propriétaire de sa demande ; un accès croisé répond `404`.
 - Coordonner les contrats de contenu, demandes et événements avec les lots A/B.
 
 ## Règles de collaboration

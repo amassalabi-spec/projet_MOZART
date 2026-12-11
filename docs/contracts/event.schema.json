@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mozart.local/contracts/event.schema.json",
+  "title": "MOZART Kafka event",
+  "oneOf": [
+    { "$ref": "#/$defs/contentImported" },
+    { "$ref": "#/$defs/requestSubmitted" },
+    { "$ref": "#/$defs/requestStatusChanged" }
+  ],
+  "$defs": {
+    "envelope": {
+      "type": "object",
+      "required": ["id", "type", "version", "source", "time", "correlationId", "data"],
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "type": { "type": "string" },
+        "version": { "const": 1 },
+        "source": { "type": "string" },
+        "time": { "type": "string", "format": "date-time" },
+        "correlationId": { "type": "string", "format": "uuid" },
+        "data": { "type": "object" }
+      },
+      "additionalProperties": false
+    },
+    "contentImported": {
+      "allOf": [
+        { "$ref": "#/$defs/envelope" },
+        {
+          "properties": {
+            "type": { "const": "contenu.importe" },
+            "source": { "const": "contenu" },
+            "data": {
+              "type": "object",
+              "required": ["bookId", "contentVersion", "chapterCount"],
+              "properties": {
+                "bookId": { "type": "string", "format": "uuid" },
+                "contentVersion": { "type": "integer", "minimum": 1 },
+                "chapterCount": { "type": "integer", "minimum": 1 }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "requestSubmitted": {
+      "allOf": [
+        { "$ref": "#/$defs/envelope" },
+        {
+          "properties": {
+            "type": { "const": "requete.soumise" },
+            "source": { "const": "requetes" },
+            "data": {
+              "type": "object",
+              "required": ["requestId", "userId", "bookId", "task", "options"],
+              "properties": {
+                "requestId": { "type": "string", "format": "uuid" },
+                "userId": { "type": "string", "format": "uuid" },
+                "bookId": { "type": "string", "format": "uuid" },
+                "chapterNumber": { "type": "integer", "minimum": 1 },
+                "task": {
+                  "enum": ["summary", "audio", "translation", "reading_sheet", "flashcards", "concepts"]
+                },
+                "options": { "type": "object" }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "requestStatusChanged": {
+      "allOf": [
+        { "$ref": "#/$defs/envelope" },
+        {
+          "properties": {
+            "type": { "const": "requete.statut_change" },
+            "source": { "const": "traitement" },
+            "data": {
+              "type": "object",
+              "required": ["requestId", "task", "status"],
+              "properties": {
+                "requestId": { "type": "string", "format": "uuid" },
+                "task": {
+                  "enum": ["summary", "audio", "translation", "reading_sheet", "flashcards", "concepts"]
+                },
+                "status": { "enum": ["in_progress", "completed", "failed"] },
+                "resultId": { "type": "string", "format": "uuid" },
+                "errorCode": { "type": "string", "minLength": 1 }
+              },
+              "allOf": [
+                {
+                  "if": { "properties": { "status": { "const": "completed" } } },
+                  "then": { "required": ["resultId"] }
+                },
+                {
+                  "if": { "properties": { "status": { "const": "failed" } } },
+                  "then": { "required": ["errorCode"] }
+                }
+              ],
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    }
+  }
+}

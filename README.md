@@ -9,6 +9,10 @@ résumés ou des audios, et les enseignants publient des œuvres du domaine publ
 - [`docs/vision.md`](docs/vision.md) décrit les utilisateurs et les objectifs.
 - [`docs/PRD.md`](docs/PRD.md) définit le périmètre et les critères
   d'acceptation.
+- [`docs/architecture.md`](docs/architecture.md) décrit les flux et les
+  frontières des services.
+- [`docs/contracts/`](docs/contracts/) fixe les contrats HTTP et Kafka.
+- [`docs/adr/`](docs/adr/) conserve les décisions d'architecture acceptées.
 - [`docs/epics/`](docs/epics/) contient les epics et stories.
 - [`AGENTS.md`](AGENTS.md) fixe les règles de contribution et d'architecture.
 
@@ -66,5 +70,5 @@ de partage.
 
 Le découpage proposé est dans [`docs/organisation.md`](docs/organisation.md).
 Créez une issue par story, travaillez sur une branche dédiée et ouvrez une PR
-vers `main`. Ne poussez pas directement sur `main`. Les contrats d'API et
-événements du kit de référence doivent être validés avant leur implémentation.
+vers `main`. Ne poussez pas directement sur `main`. Respectez les contrats
+versionnés et les ADR acceptés avant de modifier une API ou un événement.

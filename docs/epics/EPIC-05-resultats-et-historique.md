@@ -6,10 +6,10 @@ Permettre aux étudiants d’utiliser leurs résultats et de retrouver leurs dem
 
 **Priorité** · Indispensable
 
-En tant qu’étudiant, je veux lire le résumé demandé pour réviser le chapitre.
+En tant qu’étudiant, je veux lire le résumé de ma demande pour réviser le chapitre.
 
 - **Étant donné** une demande de résumé terminée qui m’appartient, **quand** j’ouvre le résultat depuis le suivi, **alors** le texte du résumé s’affiche.
-- **Étant donné** deux étudiants connectés dont les demandes référencent le même résumé générique, **quand** chacun ouvre son résultat, **alors** les deux lisent le résumé et chacun conserve l’accès à son propre suivi.
+- **Étant donné** le résultat d’un autre étudiant, **quand** je tente de l’ouvrir, **alors** l’API renvoie `404` et aucun contenu n’est révélé.
 
 ## STORY-05.2 — Écouter un audio terminé
 
@@ -19,7 +19,7 @@ En tant qu’étudiant, je veux écouter le chapitre demandé et me déplacer da
 
 - **Étant donné** une demande d’audio terminée qui m’appartient, **quand** j’ouvre le résultat, **alors** le lecteur peut lire l’enregistrement WAV.
 - **Étant donné** un enregistrement auquel j’ai accès, **quand** le lecteur demande une plage valide, **alors** l’API renvoie `206` et les octets de la plage demandée.
-- **Étant donné** un média générique issu d’une œuvre publique, **quand** un visiteur sans session tente d’en ouvrir le flux, **alors** la passerelle renvoie `401`.
+- **Étant donné** le média d’une demande appartenant à un autre compte, **quand** j’essaie d’ouvrir son flux, **alors** l’API renvoie `404` et aucun octet du média n’est révélé.
 
 ## STORY-05.3 — Consulter son historique
 
