@@ -46,3 +46,44 @@ dans plusieurs lots.
    sont jamais ajoutés à Git.
 5. Chaque lot valide ses critères d'acceptation et les tests pertinents ; la
    recette de bout en bout est faite ensemble.
+
+## Flux concret sur GitHub
+
+Le dépôt partagé est
+[`amassalabi-spec/projet_MOZART`](https://github.com/amassalabi-spec/projet_MOZART).
+Après la fusion de la PR de fondation, chaque membre clone ce dépôt, sans créer
+de fork (les collaborateurs ayant l'accès en écriture poussent leurs branches
+sur ce dépôt) :
+
+```bash
+git clone https://github.com/amassalabi-spec/projet_MOZART.git
+cd projet_MOZART
+git switch main
+git pull --ff-only origin main
+```
+
+Créez une issue par story, puis une branche à partir du `main` à jour.
+Exemples conformes aux EF du PRD : `feat/EF-02-recherche-catalogue`,
+`fix/EF-05-suivi-demande` ou `docs/guide-demarrage`. Une story acceptée
+correspond à une branche, quel que soit le lot A, B ou C.
+
+Quand le travail et ses tests sont prêts, poussez la branche sur le dépôt
+commun (`origin`) et ouvrez sur GitHub une pull request de cette branche vers
+`main`, en la reliant à l'issue :
+
+```bash
+git add chemin/du/fichier-modifie
+git commit -m "feat(EF-02): recherche catalogue"
+git push -u origin feat/EF-02-recherche-catalogue
+```
+
+Le push va sur `origin/feat/...`, jamais directement sur `main`. La PR exige
+une approbation et le succès du contrôle `repository-checks` avant fusion.
+Les force-push et la suppression de `main` sont interdits. Si un membre ne
+peut pas pousser, le propriétaire du dépôt doit d'abord lui accorder l'accès
+en écriture. Après une fusion, mettez `main` à jour avant la prochaine story :
+
+```bash
+git switch main
+git pull --ff-only origin main
+```
