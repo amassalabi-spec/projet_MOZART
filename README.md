@@ -1,0 +1,74 @@
+# MOZART Lecture
+
+MOZART Lecture est une application web de lecture et de révision. Les visiteurs
+recherchent des œuvres, les étudiants lisent des chapitres et demandent des
+résumés ou des audios, et les enseignants publient des œuvres du domaine public.
+
+## Documentation de référence
+
+- [`docs/vision.md`](docs/vision.md) décrit les utilisateurs et les objectifs.
+- [`docs/PRD.md`](docs/PRD.md) définit le périmètre et les critères
+  d'acceptation.
+- [`docs/architecture.md`](docs/architecture.md) décrit les flux et les
+  frontières des services.
+- [`docs/contracts/`](docs/contracts/) fixe les contrats HTTP et Kafka.
+- [`docs/adr/`](docs/adr/) conserve les décisions d'architecture acceptées.
+- [`docs/epics/`](docs/epics/) contient les epics et stories.
+- [`AGENTS.md`](AGENTS.md) fixe les règles de contribution et d'architecture.
+
+En cas de divergence, ne remplacez pas silencieusement les documents acceptés :
+signalez le conflit et faites valider la décision avant de modifier un contrat.
+
+## Pile et organisation
+
+- Node.js 26, Next.js pour le web et son BFF, NestJS pour les API et workers.
+- PostgreSQL pour Auth, Catalogue et Requêtes.
+- MongoDB/GridFS pour Contenu et les médias.
+- Kafka pour les traitements asynchrones.
+- Docker Compose v2 pour le développement local.
+
+```text
+apps/web/        Interface Next.js et BFF
+apps/gateway/    Passerelle HTTP NestJS
+apps/auth/       Comptes et authentification
+apps/catalogue/  Fiches et recherche
+apps/contenu/    Import, chapitres et résultats
+apps/requetes/   Demandes, historique et outbox
+apps/traitement/ Worker Kafka
+packages/        Types et configuration partagés
+infra/           Dépendances locales et initialisation
+```
+
+## Démarrer les dépendances locales
+
+Prérequis : Docker Desktop avec Compose v2, Node.js 26 et Git. Sur PowerShell,
+créez `.env` sans écraser un fichier local existant, puis démarrez la stack :
+
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+docker compose up -d
+docker compose ps
+```
+
+| Composant | Adresse locale |
+|---|---|
+| Kafka UI | http://localhost:8090 |
+| Kafka (client hôte) | `localhost:29092` |
+| PostgreSQL | `localhost:5432` |
+| MongoDB | `localhost:27017` |
+
+Raccourcis disponibles : `make help`, `make up`, `make ps`, `make logs`,
+`make check`, `make test` et `make down`. L'arrêt normal conserve les volumes.
+Les scripts d'initialisation SQL/Mongo ne s'exécutent qu'à la création des
+volumes.
+
+Les valeurs de `.env.example` sont réservées au développement local. Ne
+committez jamais `.env`, de vrais secrets, ni des documents sans autorisation
+de partage.
+
+## Travail en équipe
+
+Le découpage proposé est dans [`docs/organisation.md`](docs/organisation.md).
+Créez une issue par story, travaillez sur une branche dédiée et ouvrez une PR
+vers `main`. Ne poussez pas directement sur `main`. Respectez les contrats
+versionnés et les ADR acceptés avant de modifier une API ou un événement.

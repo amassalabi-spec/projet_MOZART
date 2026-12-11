@@ -17,5 +17,5 @@ En tant qu’enseignant, je veux créer une fiche pour préparer la publication 
 
 En tant qu’enseignant, je veux importer le texte d’une œuvre pour mettre ses chapitres à la disposition des étudiants.
 
-- **Étant donné** un brouillon et un fichier UTF-8 valide dans la limite de 2 Mo, **quand** j’importe le fichier, **alors** les chapitres sont enregistrés et la fiche devient visible après traitement de l’événement d’import par le Catalogue.
-- **Étant donné** un fichier dépassant 2 Mo, **quand** je lance l’import, **alors** l’API renvoie `413` et le brouillon reste masqué.
+- **Étant donné** un brouillon et un fichier UTF-8 valide de 10 MiB maximum, **quand** j’importe le fichier, **alors** les chapitres sont enregistrés et la fiche devient visible après traitement de l’événement d’import par le Catalogue.
+- **Étant donné** un fichier dépassant 10 MiB, **quand** je lance l’import, **alors** l’API renvoie `413` et le brouillon reste masqué.

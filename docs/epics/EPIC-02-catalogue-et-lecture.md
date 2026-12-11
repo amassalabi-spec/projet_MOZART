@@ -8,7 +8,7 @@ Permettre de trouver une œuvre publiée et d’en lire les chapitres. Référen
 
 En tant que visiteur, je veux rechercher une œuvre pour retrouver un livre étudié en cours.
 
-- **Étant donné** des fiches publiées et des brouillons correspondant à ma recherche, **quand** je consulte le catalogue ou lance la recherche, **alors** seules les fiches publiées apparaissent et la recherche filtre les résultats.
+- **Étant donné** des fiches publiées et des brouillons correspondant à ma recherche, **quand** je consulte le catalogue ou lance la recherche, **alors** seules les fiches publiées apparaissent, la recherche filtre les résultats et la liste est paginée.
 - **Étant donné** une recherche sans résultat, **quand** je la soumets, **alors** l’interface indique qu’aucune œuvre ne correspond.
 
 ## STORY-02.2 — Ouvrir une fiche et voir les chapitres

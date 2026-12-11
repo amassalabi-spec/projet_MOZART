@@ -10,6 +10,7 @@ En tant que visiteur, je veux créer un compte étudiant pour accéder aux fonct
 
 - **Étant donné** une adresse disponible et des données valides, **quand** je valide l’inscription, **alors** un compte étudiant est créé.
 - **Étant donné** une adresse déjà enregistrée, **quand** je valide l’inscription avec cette adresse, **alors** l’API renvoie `409`, l’interface affiche un message et aucun doublon ne se crée.
+- **Étant donné** un compte créé, **quand** son mot de passe est stocké, **alors** seul un hash Argon2id est conservé et le mot de passe en clair n’est pas écrit en base.
 
 ## STORY-01.2 — Se connecter
 

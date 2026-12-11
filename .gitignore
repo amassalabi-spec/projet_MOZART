@@ -1,1 +1,29 @@
-/codex_sessions/
+# Environment and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+codex_sessions/
+
+# Node.js
+node_modules/
+.next/
+dist/
+coverage/
+.turbo/
+.cache/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Local data and logs
+volumes/
+data/
+*.log
+.DS_Store
+Thumbs.db
