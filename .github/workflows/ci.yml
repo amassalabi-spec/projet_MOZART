@@ -21,6 +21,9 @@ jobs:
       - name: Run Node.js tests
         run: node --test
       - name: Check shell scripts
-        run: bash -n infra/kafka/create-topics.sh infra/postgres/init-databases.sh infra/mongo/init-replica-set.sh
+        run: |
+          for script in infra/*/*.sh; do
+            bash -n "$script" || exit 1
+          done
       - name: Validate Docker Compose
         run: docker compose --env-file .env.example config --quiet
