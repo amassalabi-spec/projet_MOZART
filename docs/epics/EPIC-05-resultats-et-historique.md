@@ -9,7 +9,8 @@ Permettre aux utilisateurs d’utiliser leurs résultats et de retrouver leurs d
 En tant qu’utilisateur, je veux lire le résumé de ma demande pour réviser le chapitre.
 
 - **Étant donné** une demande de résumé terminée qui m’appartient, **quand** j’ouvre le résultat depuis le suivi, **alors** le texte du résumé s’affiche.
-- **Étant donné** le résultat d’un autre utilisateur, **quand** je tente de l’ouvrir, **alors** l’API renvoie `404` et aucun contenu n’est révélé.
+- **Étant donné** le suivi ou l’historique d’un autre utilisateur, **quand** je tente de l’ouvrir, **alors** l’API renvoie `404` et aucune donnée de demande n’est révélée.
+- **Étant donné** que ma demande porte sur une œuvre et une licence autorisant le partage du résultat transformé, **quand** un résultat identique existe, **alors** je peux le recevoir via ma propre demande sans voir le suivi de l’utilisateur qui l’a initialement produit.
 
 ## STORY-05.2 — Écouter un audio terminé
 

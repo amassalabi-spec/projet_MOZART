@@ -29,4 +29,4 @@ En tant qu’utilisateur, je veux que mes livres importés restent privés et qu
 
 - **Étant donné** un utilisateur connecté, **quand** il importe un fichier autorisé, **alors** le livre est associé à son compte et absent du catalogue public.
 - **Étant donné** un autre compte ou une requête anonyme, **quand** il tente de lire le livre privé, **alors** l’API refuse l’accès sans révéler son existence (`401` anonyme, `404` autre compte).
-- **Étant donné** un utilisateur connecté, **quand** il demande un résumé ou un audio, **alors** seul le propriétaire peut consulter le suivi et le résultat.
+- **Étant donné** un utilisateur connecté, **quand** il demande un résumé ou un audio, **alors** seul le propriétaire peut consulter le suivi ; les résultats de fichiers personnels restent privés, tandis que seuls les résultats de sources/licences autorisant leur partage peuvent être réutilisés à travers la demande propre d’un autre utilisateur.

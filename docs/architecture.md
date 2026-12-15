@@ -41,7 +41,7 @@ ni aux bases, ni aux routes internes. Le BFF conserve le jeton dans un cookie
 |---|---|---|
 | auth | comptes, hash Argon2id, clés publiques JWKS | — |
 | catalogue | fiches publiques, provenance/licence et index de recherche | événements d'import public du contenu |
-| contenu | imports et chapitres privés/publics, résultats et propriétaires; fichiers binaires dans GridFS | demandes HTTP internes autorisées |
+| contenu | imports et chapitres privés/publics, résultats partagés admissibles, références par demande et propriétaires; fichiers binaires dans GridFS | demandes HTTP internes autorisées |
 | requêtes | demande, tâches, statut, idempotency keys, outbox | événements de statut |
 | traitement | aucun état métier durable | API interne contenu et messages Kafka |
 
@@ -52,9 +52,12 @@ Le statut d'une demande appartient à `requests`, jamais au worker ni à
 Chaque livre importé par un utilisateur porte son `userId` et n'est jamais
 inclus dans la projection publique du catalogue. Les œuvres publiques sont
 uniquement celles issues d'une source configurée dont la licence est validée.
-Chaque résultat porte le `userId` de la demande qui l'a produit. Les routes
-publiques de résultat et de média vérifient ce propriétaire et répondent `404`
-pour un autre compte ; le MVP ne partage pas les résultats entre utilisateurs.
+Chaque suivi et historique porte le `userId` de la demande et reste privé.
+Un résultat de transformation admissible peut être conservé dans un
+référentiel partagé pour éviter un second calcul, mais l'accès se fait via la
+demande de l'utilisateur courant ; aucune demande ou métadonnée d'un autre
+compte n'est révélée. Les transformations de fichiers importés par un
+utilisateur restent privées.
 
 ## Flux d'import depuis une source autorisée
 
@@ -105,12 +108,45 @@ orphelins après délai ; le catalogue ne voit que les imports publics finalisé
    synchrone au worker n'est effectué.
 3. Le relay publie une tâche par événement sur
    `mozart.requetes.soumises`, avec `requestId` comme clé Kafka.
-4. Un worker du groupe `traitement` consomme la tâche, marque la transition
-   `in_progress`, lit le contenu via l'API interne, produit le résultat par
-   `PUT` idempotent avec le propriétaire de la demande et publie la transition
-   terminale.
+4. Un worker du groupe `traitement` consomme la tâche et marque la transition
+   `in_progress`. Il demande d'abord à `content` de résoudre le résultat partagé
+   à partir de la provenance de l'œuvre, du chapitre, des options et de la
+   version du traitement. En cas de hit, `content` crée une référence de
+   résultat pour la demande courante. En cas de miss, le worker lit le contenu
+   via l'API interne, produit le résultat et l'enregistre par `PUT` idempotent.
+   Il publie ensuite la transition terminale propre à la demande.
 5. `requests` valide les transitions, agrège les tâches et expose le statut.
    Une sortie en échec ne bloque pas les sorties indépendantes.
+
+## Référentiel partagé des résultats transformés
+
+- `content` possède les artefacts de transformation partagés et les références
+  propres à chaque demande. « Public » signifie ici réutilisable par les
+  utilisateurs MOZART à travers leur propre demande ; le référentiel n'est pas
+  listé au catalogue et n'a pas d'endpoint de lecture anonyme/publique.
+- Une entrée n'est admissible que si `catalog` confirme que la provenance et
+  la licence autorisent la conservation et le partage du résultat transformé.
+  Une licence qui autorise la lecture ou le traitement, mais pas le partage du
+  résultat, ne suffit pas. Les livres importés comme fichiers personnels et
+  leurs résultats sont toujours exclus, même si leur empreinte correspond.
+- La clé canonique comprend `(sourceId, sourceWorkId, contentVersion,
+  chapterNumber, task, options normalisées, processorVersion)`. Elle s'appuie
+  sur l'identité de la source autorisée, pas sur l'identifiant d'une copie
+  privée propre à un utilisateur. `processorVersion` change avec le
+  modèle, le prompt ou les paramètres de génération ; une nouvelle version
+  entraîne un cache miss.
+- Sur un hit, `content` crée/résout un résultat lié au `requestId` et au
+  `userId` courant, pointant vers l'artefact partagé. Chaque demande conserve
+  son statut, son historique et ses droits propres ; les autres demandes ne
+  sont pas visibles.
+- Sur un miss admissible, le résultat généré alimente le référentiel partagé
+  et reçoit une référence pour la demande courante. Une demande non admissible
+  produit uniquement un résultat privé.
+- Les fichiers audio suivent le cycle de vie staging/validation GridFS déjà
+  défini ; la référence partagée n'est publiée qu'après validation du média.
+- Toute modification de version du contenu, retrait de licence ou changement
+  d'admissibilité invalide l'entrée correspondante. Le référentiel est
+  supprimable et ne contient ni statut de demande ni historique utilisateur.
 
 ## Fiabilité, erreurs et montée en charge
 

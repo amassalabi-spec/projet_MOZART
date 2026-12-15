@@ -66,8 +66,9 @@ identité de service et ont un délai d'expiration.
 | Méthode et route | Propriétaire | Invariant |
 |---|---|---|
 | `GET /internal/books/{bookId}/chapters/{chapterNumber}` | content | Lit un chapitre prêt sans accès direct à MongoDB ; vérifie le `userId` de confiance fourni par le service appelant pour les livres privés |
-| `GET /internal/sources/{sourceId}/works/{sourceWorkId}/eligibility` | catalog | Vérifie que la source est configurée et que licence/provenance autorisent la publication |
-| `PUT /internal/results/{requestId}/{task}` | content | Upsert idempotent ; un résultat par demande et type ; le `userId` transmis depuis `requete.soumise` est immuable et un conflit de propriétaire est refusé |
+| `GET /internal/sources/{sourceId}/works/{sourceWorkId}/eligibility` | catalog | Retourne séparément l'admissibilité de publication, de traitement et de partage du résultat transformé, d'après la source, la provenance et la licence |
+| `POST /internal/results/cache/resolve` | content | Reçoit `requestId`, `userId`, `bookId`, `chapterNumber`, tâche, options déjà normalisées et `processorVersion` ; résout provenance/version et vérifie avec Catalogue le droit de partage ; enregistre le contexte idempotent pour la tâche ; `200 {cacheHit: true, resultId}` sur hit en créant/résolvant la référence propre à la demande, sinon `200 {cacheHit: false}` |
+| `PUT /internal/results/{requestId}/{task}` | content | Après miss, enregistre le résultat privé lié au contexte de résolution (conflit de propriétaire refusé) et alimente le référentiel partagé uniquement si l'admissibilité est confirmée ; upsert idempotent, une référence par demande et type |
 | `GET /internal/results/{requestId}/{task}` | content | Retourne uniquement le résultat appartenant à la tâche |
 | `GET /.well-known/jwks.json` | auth | Expose les clés publiques, jamais la clé privée |
 
@@ -79,8 +80,12 @@ identité de service et ont un délai d'expiration.
   tâche a réussi et qu'au moins une autre a échoué.
 - Une répétition d'un même événement ou une transition tardive ne remet pas
   une tâche à `pending`/`in_progress`.
-- Les routes publiques de résultat et de média vérifient le propriétaire
-  associé au résultat ; un autre compte reçoit `404`.
+- Le suivi et l'historique des routes publiques vérifient le propriétaire ;
+  un autre compte reçoit `404`. Pour un résultat partagé admissible, l'accès
+  s'effectue à travers la référence de la demande courante, jamais par la
+  demande ou le suivi d'un autre compte.
+- Les fichiers personnels et leurs résultats sont privés ; aucun identifiant
+  du référentiel partagé n'est exposé.
 
 ## Exemple : création d'une demande
 

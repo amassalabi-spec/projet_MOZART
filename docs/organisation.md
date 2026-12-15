@@ -41,7 +41,9 @@ dans plusieurs lots.
 - Implémenter la génération et l'accès aux résultats (EF-06), avec outbox,
   Kafka et écritures idempotentes.
 - Appliquer le plafond d'import de 10 MiB, garder les livres personnels et
-  résultats privés à leur propriétaire ; un accès croisé répond `404`.
+  leurs transformations privés à leur propriétaire ; garder demandes et
+  suivis privés. Les résultats de sources autorisant explicitement le partage
+  peuvent être réutilisés depuis une nouvelle demande d'un autre utilisateur.
 - Traiter l’import depuis une source autorisée en arrière-plan ; ne jamais
   récupérer une URL arbitraire ni publier un fichier personnel dans le catalogue.
 - Coordonner les contrats de contenu, demandes et événements avec les lots A/B.

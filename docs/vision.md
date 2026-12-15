@@ -21,4 +21,4 @@ L’application mobile native, les recommandations personnalisées et les annota
 - Un visiteur retrouve une œuvre du domaine public ou sous licence ouverte ; sa source et sa licence sont visibles.
 - Un utilisateur connecté peut importer un fichier qu’il est autorisé à utiliser ; il reste privé et invisible aux autres comptes.
 - Un utilisateur connecté peut lire un chapitre auquel il a accès, demander un résumé ou un audio, suivre l’avancement et consulter le résultat une fois prêt.
-- Chaque compte ne voit que ses propres livres privés, demandes et résultats. Un autre compte reçoit `404` en cas d’accès croisé.
+- Chaque compte ne voit que ses propres livres privés, demandes et suivis. Les résultats issus de sources/licences autorisant leur partage peuvent être réutilisés par d’autres utilisateurs à travers leur propre demande ; les transformations de fichiers personnels restent privées.

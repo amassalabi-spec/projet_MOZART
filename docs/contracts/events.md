@@ -64,7 +64,11 @@ référence interne vers le fichier temporaire, jamais ses octets ni son texte.
 `contenu.importe` ne concerne que les œuvres publiques autorisées ; les imports
 privés n'émettent pas d'événement vers le catalogue.
 Le `userId` de `requete.soumise` identifie le propriétaire de la demande et
-du résultat ; il ne rend pas les résultats accessibles aux autres comptes.
+du suivi ; il ne rend jamais les demandes ou statuts accessibles aux autres
+comptes. Le worker résout tout résultat partagé via l'API propriétaire
+`content` ; aucune clé ou donnée de résultat partagé n'est publiée dans Kafka.
+Les statuts Kafka restent propres à chaque demande, même lorsqu'une sortie
+admissible est réutilisée.
 
 ## Publication et consommation
 

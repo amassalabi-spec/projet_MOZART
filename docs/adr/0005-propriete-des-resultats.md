@@ -1,6 +1,6 @@
 # ADR-005 — Accès privé aux résultats
 
-- **Statut :** acceptée
+- **Statut :** acceptée, règle sur le partage des artefacts remplacée par l’ADR-008
 - **Décision :** 11 décembre 2026
 
 ## Contexte

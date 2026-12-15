@@ -19,6 +19,8 @@ En tant qu’utilisateur, je veux que ma demande soit traitée après son envoi 
 
 - **Étant donné** une demande de résumé publiée sur Kafka, **quand** le worker la traite avec succès, **alors** Contenu enregistre le résumé et Requêtes reçoit le statut de fin avec la référence du résultat.
 - **Étant donné** une demande d’audio publiée sur Kafka, **quand** le worker la traite avec succès, **alors** Contenu enregistre le WAV et Requêtes reçoit le statut de fin avec la référence du média.
+- **Étant donné** une demande identique pour une œuvre dont la licence permet le partage de la transformation, **quand** un résultat correspondant existe pour la même version du contenu, les mêmes options et la même version du traitement, **alors** le worker réutilise le résultat partagé sans nouveau calcul et Contenu crée une référence pour la nouvelle demande.
+- **Étant donné** un chapitre issu d’un fichier personnel, **quand** un résumé ou un audio est généré, **alors** le résultat reste privé et n’alimente jamais le référentiel partagé.
 
 ## STORY-04.3 — Suivre une demande individuelle
 
