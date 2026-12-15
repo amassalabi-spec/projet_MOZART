@@ -57,6 +57,11 @@ docker compose ps
 | PostgreSQL | `localhost:5432` |
 | MongoDB | `localhost:27017` |
 
+Les ports publiés sont liés à `127.0.0.1` et ne sont donc pas accessibles
+depuis les autres machines du réseau. Les valeurs d'hôte Kafka et Kafka UI
+peuvent être remplacées dans `.env` avec `KAFKA_HOST_PORT` et `KAFKA_UI_PORT` ;
+les clients Kafka exécutés sur l'hôte doivent utiliser le port configuré.
+
 Raccourcis disponibles : `make help`, `make up`, `make ps`, `make logs`,
 `make check`, `make test` et `make down`. L'arrêt normal conserve les volumes.
 Les scripts d'initialisation SQL/Mongo ne s'exécutent qu'à la création des

@@ -137,7 +137,14 @@
             "source": { "const": "requetes" },
             "data": {
               "type": "object",
-              "required": ["requestId", "userId", "bookId", "task", "options"],
+              "required": [
+                "requestId",
+                "userId",
+                "bookId",
+                "chapterNumber",
+                "task",
+                "options"
+              ],
               "properties": {
                 "requestId": { "type": "string", "format": "uuid" },
                 "userId": { "type": "string", "format": "uuid" },

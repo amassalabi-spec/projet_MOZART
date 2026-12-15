@@ -13,7 +13,14 @@ Chaque message est un objet JSON UTF-8 conforme à
   "source": "requetes",
   "time": "2026-12-10T10:15:30.000Z",
   "correlationId": "c1d6a6e2-0b0e-4c4b-8a3e-7d8f0f5a2b11",
-  "data": {}
+  "data": {
+    "requestId": "74cb4ac6-dcb4-4a2d-b715-2c0f56f7e801",
+    "userId": "c1b57661-9817-49b6-9ec7-d5b73f339f28",
+    "bookId": "6f1c2b9e-4a8d-4f61-9a55-2f4f1d3c8e10",
+    "chapterNumber": 3,
+    "task": "summary",
+    "options": { "language": "fr" }
+  }
 }
 ```
 
@@ -52,7 +59,7 @@ sont donc ordonnés sur la même partition.
 | `contenu.import_source_demande` v2 | `contenu` | `importId`, `bookId`, `sourceId`, `sourceWorkId` |
 | `contenu.import_prive_demande` v2 | `contenu` | `importId`, `bookId`, `userId`, `contentRef` |
 | `contenu.importe` v2 | `contenu` | `bookId`, `contentVersion`, `chapterCount`, `sourceId`, `sourceWorkId`, `licenseId` |
-| `requete.soumise` | `requetes` | `requestId`, `userId`, `bookId`, `task`, `options` |
+| `requete.soumise` | `requetes` | `requestId`, `userId`, `bookId`, `chapterNumber`, `task`, `options` |
 | `requete.statut_change` | `traitement` | `requestId`, `task`, `status`; `resultId` si terminé; `errorCode` si échoué |
 
 `task` vaut `summary`, `audio`, `translation`, `reading_sheet`, `flashcards`

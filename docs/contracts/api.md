@@ -45,7 +45,8 @@ Docker.
 | `GET /api/v1/resultats/{resultId}` | content | propriétaire de la demande | `200`; `404` si le résultat n’existe pas ou appartient à un autre compte |
 | `GET /api/v1/medias/{mediaId}` | content | propriétaire de la demande | `200`/`206`; `404` si le média n’existe pas ou appartient à un autre compte, `416` |
 
-La demande accepte un ou plusieurs types :
+Chaque demande cible un chapitre précis (`chapterNumber` obligatoire, entier
+supérieur ou égal à 1). Elle accepte un ou plusieurs types :
 `summary`, `audio`, `translation`, `reading_sheet`, `flashcards` et
 `concepts`. Les options dépendent du type ; `targetLanguage` est obligatoire
 pour une traduction. Le MVP doit au minimum compléter le résumé ; les autres
