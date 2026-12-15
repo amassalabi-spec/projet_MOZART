@@ -7,12 +7,13 @@ frontières logiques ; chaque service applicatif sera déployable séparément.
 
 ```mermaid
 flowchart LR
-  U[Étudiant / enseignant] -->|HTTPS| W[Next.js web + BFF]
+  U[Utilisateur] -->|HTTPS| W[Next.js web + BFF]
   W -->|HTTP /api/v1| G[NestJS gateway]
   G -->|HTTP interne| A[auth]
   G -->|HTTP interne| C[catalog]
   G -->|HTTP interne| CT[content]
   G -->|HTTP interne| R[requests]
+  C -->|sources configurées| S[Sources autorisées]
   G -->|vérifie JWT via JWKS| A
   R -->|validation courte| C
   R -->|validation chapitre| CT
@@ -22,6 +23,7 @@ flowchart LR
   CT --> M[(MongoDB contenu + GridFS)]
   R -->|outbox relay| K[(Kafka)]
   CT -->|outbox relay| K
+  K -->|mozart.contenu.imports-demandes| P
   K -->|mozart.requetes.soumises| P[processing workers]
   P -->|HTTP interne, idempotent| CT
   P -->|mozart.requetes.statuts| K
@@ -38,8 +40,8 @@ ni aux bases, ni aux routes internes. Le BFF conserve le jeton dans un cookie
 | Service | Écrit | Lit via contrat |
 |---|---|---|
 | auth | comptes, hash Argon2id, clés publiques JWKS | — |
-| catalogue | fiches et index de recherche | événements d'import du contenu |
-| contenu | chapitres, résultats et propriétaire de chaque résultat; fichiers binaires dans GridFS | demandes HTTP internes autorisées |
+| catalogue | fiches publiques, provenance/licence et index de recherche | événements d'import public du contenu |
+| contenu | imports et chapitres privés/publics, résultats et propriétaires; fichiers binaires dans GridFS | demandes HTTP internes autorisées |
 | requêtes | demande, tâches, statut, idempotency keys, outbox | événements de statut |
 | traitement | aucun état métier durable | API interne contenu et messages Kafka |
 
@@ -47,32 +49,52 @@ Le statut d'une demande appartient à `requests`, jamais au worker ni à
 `content`. Le catalogue ne lit pas MongoDB ; il construit sa propre projection
 à partir des métadonnées publiées.
 
+Chaque livre importé par un utilisateur porte son `userId` et n'est jamais
+inclus dans la projection publique du catalogue. Les œuvres publiques sont
+uniquement celles issues d'une source configurée dont la licence est validée.
 Chaque résultat porte le `userId` de la demande qui l'a produit. Les routes
 publiques de résultat et de média vérifient ce propriétaire et répondent `404`
 pour un autre compte ; le MVP ne partage pas les résultats entre utilisateurs.
 
-## Flux d'import
+## Flux d'import depuis une source autorisée
 
-1. Le BFF transmet l'identité de session et la clé d'idempotence au gateway.
-2. Le gateway vérifie le JWT, supprime les en-têtes d'identité fournis par le
-   client et pose des en-têtes internes de confiance.
-3. Le catalogue crée d'abord un brouillon et reste propriétaire des
-   métadonnées. `content` vérifie le brouillon auprès de `catalog`, valide
-   UTF-8 `.txt` (10 MiB maximum), calcule SHA-256, puis écrit les chapitres et
-   l'événement `contenu.importe` dans son outbox au sein d'une transaction
-   MongoDB.
-4. Le relay publie sur `mozart.contenu.importe`. `catalog` consomme
-   l'événement et marque son brouillon comme disponible.
-5. Le livre n'est disponible à la lecture qu'après cette transition ; les
-   chapitres sont toujours lus via l'API propriétaire `content`.
+1. L'utilisateur choisit une œuvre exposée par un connecteur source configuré ;
+   aucune URL arbitraire n'est acceptée.
+2. `content` valide l'identifiant de source et sa licence via le catalogue,
+   crée une opération durable et son événement d'outbox dans MongoDB, puis
+   répond `202` avec l'identifiant de suivi.
+3. Le relay publie `contenu.import_source_demande` avec les références
+   (`importId`, `bookId`, `sourceId`, `sourceWorkId`) sur
+   `mozart.contenu.imports-demandes`. Le worker récupère
+   l'œuvre auprès du connecteur autorisé ; Kafka ne transporte jamais son texte.
+4. `content` stocke les chapitres et la provenance, puis écrit l'événement
+   `contenu.importe` dans son outbox. Le catalogue consomme cet événement et
+   projette l'œuvre publique avec source, licence et attribution.
+5. Seul un import validé apparaît au catalogue. Paywall, DRM et authentification
+   tierce ne sont jamais contournés.
 
-La transaction d'outbox Mongo nécessite un replica set. Compose configure un
+## Flux d'import privé
+
+1. Le BFF transmet l'identité de session et le fichier au gateway ; celui-ci
+   authentifie l'utilisateur et transmet l'identifiant vérifié.
+2. `content` valide le fichier `.txt` UTF-8 (10 MiB maximum), le stocke en
+   staging dans sa base propriétaire, puis écrit l'opération et
+   `contenu.import_prive_demande` (avec une référence interne, jamais le
+   contenu) dans son outbox MongoDB.
+3. Le worker traite le fichier, et `content` associe les chapitres au `userId`.
+   Ils sont accessibles uniquement au propriétaire. Aucun événement
+   `contenu.importe` de projection publique n'est émis ; le catalogue ne reçoit
+   ni métadonnées ni contenu de cet import.
+4. Les demandes de résumé/audio peuvent utiliser ces chapitres par l'API
+   interne, après vérification de l'accès et de l'identité de service.
+
+Les transactions d'outbox Mongo nécessitent un replica set. Compose configure un
 replica set à un seul nœud pour le développement local ; ce n'est pas une
 configuration haute disponibilité. GridFS ne supporte pas les transactions
 multi-documents : pour les imports binaires de la phase 2, le fichier est
 d'abord stocké en staging, puis sa référence et l'événement sont enregistrés
 transactionnellement. Un réconciliateur supprime les fichiers incomplets ou
-orphelins après délai ; le catalogue ne voit que les imports finalisés.
+orphelins après délai ; le catalogue ne voit que les imports publics finalisés.
 
 ## Flux de demande asynchrone
 

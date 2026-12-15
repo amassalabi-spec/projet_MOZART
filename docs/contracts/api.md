@@ -30,11 +30,15 @@ Docker.
 | `POST /api/v1/auth/connexion` | auth | public | `200` et cookie sécurisé; `400`, `401` |
 | `GET /api/v1/auth/moi` | auth | connecté | `200`; `401` |
 | `GET /api/v1/livres?q=&langue=&page=&taille=` | catalog | public | `200` paginé; `400` |
-| `GET /api/v1/livres/{bookId}` | catalog | public | `200`; `404` |
-| `POST /api/v1/livres` | catalog | enseignant | `201` brouillon; `400`, `401`, `403` |
-| `PUT /api/v1/livres/{bookId}/contenu` | content | enseignant | `202`; MVP : UTF-8 `.txt`, max 10 MiB; `400`, `401`, `403`, `413`, `415` |
-| `GET /api/v1/livres/{bookId}/chapitres` | content | public | `200`; `404` |
-| `GET /api/v1/livres/{bookId}/chapitres/{chapterNumber}` | content | connecté | `200`; `404` |
+| `GET /api/v1/livres/{bookId}` | catalog | public | `200` pour une œuvre publique; `404` |
+| `GET /api/v1/sources/oeuvres?q=&sourceId=&page=&taille=` | catalog | public | `200` paginé, uniquement sources configurées; `400` |
+| `POST /api/v1/sources/{sourceId}/oeuvres/{sourceWorkId}/imports` | content | connecté | `202` + `Location`; ingestion asynchrone; `400`, `401`, `404`, `409` |
+| `POST /api/v1/bibliotheque/imports` | content | connecté | `202` + `Location`; UTF-8 `.txt`, max 10 MiB; `400`, `401`, `413`, `415` |
+| `GET /api/v1/imports/{importId}` | content | propriétaire de l'import | `200`; `404` |
+| `GET /api/v1/bibliotheque` | content | connecté | `200`, livres privés du propriétaire uniquement |
+| `GET /api/v1/bibliotheque/{bookId}` | content | propriétaire | `200`; `404` si le livre privé n'existe pas ou appartient à un autre compte |
+| `GET /api/v1/livres/{bookId}/chapitres` | content | public ou propriétaire | `200`; `404` |
+| `GET /api/v1/livres/{bookId}/chapitres/{chapterNumber}` | content | public ou propriétaire | `200`; `404` |
 | `POST /api/v1/requetes` | requests | connecté | `202` + `Location`; `400`, `401`, `409` |
 | `GET /api/v1/requetes` | requests | connecté | `200`, demandes du propriétaire uniquement |
 | `GET /api/v1/requetes/{requestId}` | requests | connecté | `200`; `404` |
@@ -47,6 +51,13 @@ La demande accepte un ou plusieurs types :
 pour une traduction. Le MVP doit au minimum compléter le résumé ; les autres
 types sont activés au jalon correspondant.
 
+Le catalogue public ne contient que les œuvres validées depuis une source
+configurée du domaine public ou sous licence ouverte ; chaque fiche expose la
+source et la licence. Les fichiers envoyés via `/bibliotheque/imports` restent
+privés à leur propriétaire et ne sont jamais projetés au catalogue. Une
+ingestion externe ne prend qu'un `sourceId` et un `sourceWorkId`, jamais une
+URL libre. L'accès à un livre privé d'un autre compte renvoie `404`.
+
 ## Routes privées entre services
 
 Les routes internes ne sont pas publiées par le gateway. Elles exigent une
@@ -54,8 +65,8 @@ identité de service et ont un délai d'expiration.
 
 | Méthode et route | Propriétaire | Invariant |
 |---|---|---|
-| `GET /internal/books/{bookId}/chapters/{chapterNumber}` | content | Lit un chapitre prêt sans accéder à MongoDB depuis le worker |
-| `GET /internal/books/{bookId}/content-eligibility` | catalog | Vérifie qu'un brouillon existe et que l'enseignant peut l'alimenter |
+| `GET /internal/books/{bookId}/chapters/{chapterNumber}` | content | Lit un chapitre prêt sans accès direct à MongoDB ; vérifie le `userId` de confiance fourni par le service appelant pour les livres privés |
+| `GET /internal/sources/{sourceId}/works/{sourceWorkId}/eligibility` | catalog | Vérifie que la source est configurée et que licence/provenance autorisent la publication |
 | `PUT /internal/results/{requestId}/{task}` | content | Upsert idempotent ; un résultat par demande et type ; le `userId` transmis depuis `requete.soumise` est immuable et un conflit de propriétaire est refusé |
 | `GET /internal/results/{requestId}/{task}` | content | Retourne uniquement le résultat appartenant à la tâche |
 | `GET /.well-known/jwks.json` | auth | Expose les clés publiques, jamais la clé privée |

@@ -22,11 +22,17 @@ Chaque message est un objet JSON UTF-8 conforme à
 schéma du message ; un changement incompatible exige un nouveau contrat et un
 plan de migration.
 
+Les nouveaux événements de demande d'import et la projection publique du
+contenu utilisent le contrat v2. Les consommateurs doivent distinguer les
+versions ; `contenu.importe` v1 est déprécié et ne doit pas rendre visible une
+œuvre sans provenance et licence vérifiées.
+
 ## Topics et routage
 
 | Topic | Partitions locales | Clé Kafka | Producteur → consommateur |
 |---|---:|---|---|
-| `mozart.contenu.importe` | 3 | `bookId` | content outbox → catalog |
+| `mozart.contenu.imports-demandes` | 3 | `importId` | content outbox → groupe `traitement` |
+| `mozart.contenu.importe` | 3 | `bookId` | content outbox (œuvres publiques autorisées uniquement) → catalog |
 | `mozart.requetes.soumises` | 6 | `requestId` | requests outbox → groupe `traitement` |
 | `mozart.requetes.statuts` | 3 | `requestId` | traitement → groupe `requetes` |
 
@@ -43,7 +49,9 @@ sont donc ordonnés sur la même partition.
 
 | `type` | `source` | Champs obligatoires dans `data` |
 |---|---|---|
-| `contenu.importe` | `contenu` | `bookId`, `contentVersion`, `chapterCount` |
+| `contenu.import_source_demande` v2 | `contenu` | `importId`, `bookId`, `sourceId`, `sourceWorkId` |
+| `contenu.import_prive_demande` v2 | `contenu` | `importId`, `bookId`, `userId`, `contentRef` |
+| `contenu.importe` v2 | `contenu` | `bookId`, `contentVersion`, `chapterCount`, `sourceId`, `sourceWorkId`, `licenseId` |
 | `requete.soumise` | `requetes` | `requestId`, `userId`, `bookId`, `task`, `options` |
 | `requete.statut_change` | `traitement` | `requestId`, `task`, `status`; `resultId` si terminé; `errorCode` si échoué |
 
@@ -51,6 +59,10 @@ sont donc ordonnés sur la même partition.
 ou `concepts`. `status` vaut `in_progress`, `completed` ou `failed`.
 N'inclure ni contenu de livre, ni jeton, ni mot de passe dans Kafka. Les
 résultats sont référencés par identifiants et chargés par l'API `content`.
+Les demandes d'import transportent uniquement des identifiants et une
+référence interne vers le fichier temporaire, jamais ses octets ni son texte.
+`contenu.importe` ne concerne que les œuvres publiques autorisées ; les imports
+privés n'émettent pas d'événement vers le catalogue.
 Le `userId` de `requete.soumise` identifie le propriétaire de la demande et
 du résultat ; il ne rend pas les résultats accessibles aux autres comptes.
 
@@ -59,10 +71,14 @@ du résultat ; il ne rend pas les résultats accessibles aux autres comptes.
 - `requests` écrit `requests` et `outbox_events` dans la même transaction
   PostgreSQL. Le relay publie les lignes non envoyées puis marque leur envoi ;
   une publication répétée est possible et attendue.
-- Pour le MVP texte, `catalog` crée le brouillon et reste propriétaire des
-  métadonnées. `content` valide le brouillon via son API, puis écrit les
-  chapitres et outbox dans une transaction MongoDB ; le catalogue consomme
-  l'événement et marque son brouillon disponible.
+- `content` écrit chaque demande d'import et son événement outbox dans une
+  transaction MongoDB. Le worker consomme les références et récupère le texte
+  uniquement via une source configurée ou un fichier temporaire interne.
+  Après traitement, `content` écrit l'événement `contenu.importe` dans une
+  transaction MongoDB ; le catalogue projette uniquement les œuvres publiques
+  avec leur provenance et leur licence.
+- Un upload utilisateur est attaché à son propriétaire dans `content` et
+  n'émet pas `contenu.importe`. Le corps du fichier ne transite jamais par Kafka.
 - GridFS ne supporte pas les transactions multi-documents. Pour les fichiers
   binaires futurs, le service stocke d'abord dans une zone de staging, puis
   valide métadonnées et outbox dans une transaction séparée. Un réconciliateur
@@ -70,8 +86,9 @@ du résultat ; il ne rend pas les résultats accessibles aux autres comptes.
   publié dans Kafka.
 - Producteurs : `acks=all`, idempotence activée, clé Kafka définie ci-dessus.
 - Consommateurs : commits automatiques désactivés ; traiter un événement avant
-  de valider l'offset. Les effets sont idempotents : projection catalogue par
-  `bookId`, état des demandes par tâche, résultat par `(requestId, task)`.
+  de valider l'offset. Les effets sont idempotents : imports par `importId`,
+  projection catalogue par `bookId`, état des demandes par tâche, résultat par
+  `(requestId, task)`.
   Le worker stateless peut recalculer après un crash, mais ne crée pas un
   résultat visible en double.
 - Erreurs transitoires seulement : trois tentatives avec délais 2, 4 et 8 s.

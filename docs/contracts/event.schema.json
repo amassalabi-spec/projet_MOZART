@@ -3,7 +3,10 @@
   "$id": "https://mozart.local/contracts/event.schema.json",
   "title": "MOZART Kafka event",
   "oneOf": [
-    { "$ref": "#/$defs/contentImported" },
+    { "$ref": "#/$defs/sourceImportRequested" },
+    { "$ref": "#/$defs/privateImportRequested" },
+    { "$ref": "#/$defs/contentImportedV1" },
+    { "$ref": "#/$defs/contentImportedV2" },
     { "$ref": "#/$defs/requestSubmitted" },
     { "$ref": "#/$defs/requestStatusChanged" }
   ],
@@ -22,7 +25,65 @@
       },
       "additionalProperties": false
     },
-    "contentImported": {
+    "envelopeV2": {
+      "type": "object",
+      "required": ["id", "type", "version", "source", "time", "correlationId", "data"],
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "type": { "type": "string" },
+        "version": { "const": 2 },
+        "source": { "type": "string" },
+        "time": { "type": "string", "format": "date-time" },
+        "correlationId": { "type": "string", "format": "uuid" },
+        "data": { "type": "object" }
+      },
+      "additionalProperties": false
+    },
+    "sourceImportRequested": {
+      "allOf": [
+        { "$ref": "#/$defs/envelopeV2" },
+        {
+          "properties": {
+            "type": { "const": "contenu.import_source_demande" },
+            "source": { "const": "contenu" },
+            "data": {
+              "type": "object",
+              "required": ["importId", "bookId", "sourceId", "sourceWorkId"],
+              "properties": {
+                "importId": { "type": "string", "format": "uuid" },
+                "bookId": { "type": "string", "format": "uuid" },
+                "sourceId": { "type": "string", "minLength": 1 },
+                "sourceWorkId": { "type": "string", "minLength": 1 }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "privateImportRequested": {
+      "allOf": [
+        { "$ref": "#/$defs/envelopeV2" },
+        {
+          "properties": {
+            "type": { "const": "contenu.import_prive_demande" },
+            "source": { "const": "contenu" },
+            "data": {
+              "type": "object",
+              "required": ["importId", "bookId", "userId", "contentRef"],
+              "properties": {
+                "importId": { "type": "string", "format": "uuid" },
+                "bookId": { "type": "string", "format": "uuid" },
+                "userId": { "type": "string", "format": "uuid" },
+                "contentRef": { "type": "string", "minLength": 1 }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "contentImportedV1": {
       "allOf": [
         { "$ref": "#/$defs/envelope" },
         {
@@ -36,6 +97,30 @@
                 "bookId": { "type": "string", "format": "uuid" },
                 "contentVersion": { "type": "integer", "minimum": 1 },
                 "chapterCount": { "type": "integer", "minimum": 1 }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "contentImportedV2": {
+      "allOf": [
+        { "$ref": "#/$defs/envelopeV2" },
+        {
+          "properties": {
+            "type": { "const": "contenu.importe" },
+            "source": { "const": "contenu" },
+            "data": {
+              "type": "object",
+              "required": ["bookId", "contentVersion", "chapterCount", "sourceId", "sourceWorkId", "licenseId"],
+              "properties": {
+                "bookId": { "type": "string", "format": "uuid" },
+                "contentVersion": { "type": "integer", "minimum": 1 },
+                "chapterCount": { "type": "integer", "minimum": 1 },
+                "sourceId": { "type": "string", "minLength": 1 },
+                "sourceWorkId": { "type": "string", "minLength": 1 },
+                "licenseId": { "type": "string", "minLength": 1 }
               },
               "additionalProperties": false
             }

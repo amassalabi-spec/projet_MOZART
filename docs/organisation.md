@@ -8,8 +8,9 @@ dans plusieurs lots.
 
 **Périmètre :** `apps/web`.
 
-- Prendre en charge l'interface complète correspondant aux EF-01 à EF-07 :
-  comptes, catalogue, lecture, publication, demandes, résultats et historique.
+- Prendre en charge l'interface complète correspondant aux EF-01 à EF-08 :
+  comptes, recherche de sources autorisées, bibliothèque privée, lecture,
+  demandes, résultats et historique.
 - Implémenter le BFF Next.js et la session navigateur `HttpOnly`.
 - Utiliser des mocks alignés sur le PRD et les contrats validés pour avancer
   avant la disponibilité des APIs.
@@ -19,23 +20,30 @@ dans plusieurs lots.
 
 **Périmètre :** `apps/gateway`, `apps/auth`, `apps/catalogue`.
 
-- Implémenter l'inscription, la connexion et les données de compte (EF-01).
+- Implémenter l'inscription, la connexion et les données de compte (EF-01),
+  sans rôle enseignant obligatoire.
 - Implémenter le routage, la vérification d'identité et la corrélation à la
   passerelle.
-- Implémenter le catalogue public et la recherche (EF-02).
+- Implémenter le catalogue public, la recherche paginée et les connecteurs
+  vers des sources configurées du domaine public/licences ouvertes (EF-02/08).
+- Projeter uniquement les œuvres publiques autorisées après import réussi ;
+  les livres privés utilisateur n’entrent jamais dans le catalogue.
 - Coordonner avec le lot A sur les contrats consommés par le BFF.
 
 ## Lot C — Contenu et parcours asynchrones
 
 **Périmètre :** `apps/contenu`, `apps/requetes`, `apps/traitement`.
 
-- Implémenter lecture et publication par chapitre/œuvre (EF-03/04).
+- Implémenter la lecture et l’import de fichiers personnels en bibliothèque
+  privée (EF-03/04).
 - Implémenter les demandes, leur suivi, l'idempotence et l'historique
   (EF-05/07).
 - Implémenter la génération et l'accès aux résultats (EF-06), avec outbox,
   Kafka et écritures idempotentes.
-- Appliquer le plafond d'import de 10 MiB et réserver chaque résultat au
-  propriétaire de sa demande ; un accès croisé répond `404`.
+- Appliquer le plafond d'import de 10 MiB, garder les livres personnels et
+  résultats privés à leur propriétaire ; un accès croisé répond `404`.
+- Traiter l’import depuis une source autorisée en arrière-plan ; ne jamais
+  récupérer une URL arbitraire ni publier un fichier personnel dans le catalogue.
 - Coordonner les contrats de contenu, demandes et événements avec les lots A/B.
 
 ## Règles de collaboration

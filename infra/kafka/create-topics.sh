@@ -3,6 +3,7 @@ set -euo pipefail
 
 bootstrap_server="${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}"
 topics=(
+  "mozart.contenu.imports-demandes:3"
   "mozart.contenu.importe:3"
   "mozart.requetes.soumises:6"
   "mozart.requetes.statuts:3"
