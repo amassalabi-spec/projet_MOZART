@@ -4,7 +4,7 @@ MOZART Lecture est une plateforme de lecture pour l’enseignement. Les visiteur
 
 ## Sources de travail
 
-- Consulter `docs/vision.md`, `docs/PRD.md` et la story dans `docs/epics/` dès que ces documents sont disponibles. Utiliser les contrats du kit de l’atelier comme référence pour l’intégration et la recette.
+- Consulter `docs/vision.md`, `docs/PRD.md`, la story dans `docs/epics/` et les ADR acceptés avant de commencer. Lire `docs/contracts/api.md` avant de modifier une route et `docs/contracts/events.md` avant de modifier un événement Kafka.
 - Sur le poste de l’atelier, consulter `../atelier-microservices-overleaf/main.tex` pour les exigences, les responsabilités des services et les décisions proposées.
 - Pour la passerelle, utiliser le skill du dépôt `.agents/skills/passerelle-mozart/SKILL.md`.
 
@@ -19,13 +19,13 @@ Pour préparer l’archive, inclure les sessions du projet, le dossier Git, le c
 - `apps/` contient les applications. `apps/web/` accueille l’interface Next.js et son BFF. `apps/gateway/` accueille le point d’entrée NestJS de l’API.
 - Sous `apps/`, `auth/` gère les comptes, `catalogue/` les fiches, `contenu/` les chapitres et médias, et `requetes/` les demandes et leur suivi. Le worker `traitement/` consomme les soumissions Kafka et produit les résumés et les audios.
 - `packages/` accueille les types, schémas et configurations partagés. Garder la logique métier dans le service qui en est responsable.
-- `docs/` rassemble la vision, le PRD et les stories. `e2e/` accueille les scénarios de bout en bout.
+- `docs/` rassemble la vision, le PRD, l’architecture, les contrats API/Kafka, les ADR et les stories. `e2e/` accueille les scénarios de bout en bout.
 
 ## Architecture et contrats
 
 - Utiliser Next.js pour le web, NestJS pour la passerelle et les services HTTP, Kafka pour les traitements asynchrones et Docker Compose pour l’intégration locale. Appliquer les versions définies dans le PRD et les manifestes du dépôt.
 - Respecter les responsabilités de l’atelier. Auth gère les comptes, Catalogue les fiches et la recherche, Contenu les chapitres et les résultats, Requêtes le suivi des demandes et Traitement la génération des résumés et des audios. Chaque service accède à ses propres données. L’atelier utilise PostgreSQL pour les comptes, fiches et demandes, et MongoDB avec GridFS pour les contenus et l’audio.
-- Conserver les routes publiques sous `/api/v1`, les erreurs HTTP au format Problem Details et la propagation de `x-request-id`. La passerelle vérifie l’identité et les services appliquent les droits métier, dont l’accès aux demandes du compte connecté.
+- Conserver les routes publiques sous `/api/v1`, les erreurs HTTP au format Problem Details et la propagation de `x-request-id`. La passerelle vérifie l’identité et les services appliquent les droits métier : seul le propriétaire peut consulter une demande ou son résultat ; les accès croisés répondent `404`.
 - Pour les résumés et l’audio, conserver la soumission HTTP `202`, le suivi de statut et le traitement Kafka. Respecter les schémas d’événements et l’idempotence lors des nouvelles tentatives ou des redéliveries.
 - Fournir les secrets par variables d’environnement. Utiliser des valeurs fictives dans les exemples de configuration et garder les jetons et clés hors des fichiers versionnés.
 

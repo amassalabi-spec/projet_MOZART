@@ -1,31 +1,32 @@
 # EPIC-01 — Comptes et accès
 
-Permettre aux étudiants d’accéder aux parcours privés et appliquer les autorisations par rôle. Référence au [PRD](../PRD.md#exigences-fonctionnelles) · EF-01.
+Permettre aux utilisateurs d’accéder à leur bibliothèque privée et aux parcours de révision. Référence au [PRD](../PRD.md#exigences-fonctionnelles) · EF-01/04.
 
-## STORY-01.1 — Créer un compte étudiant
+## STORY-01.1 — Créer un compte utilisateur
 
 **Priorité** · Indispensable
 
-En tant que visiteur, je veux créer un compte étudiant pour accéder aux fonctionnalités de lecture.
+En tant que visiteur, je veux créer un compte pour accéder à ma bibliothèque et aux fonctions de révision.
 
-- **Étant donné** une adresse disponible et des données valides, **quand** je valide l’inscription, **alors** un compte étudiant est créé.
+- **Étant donné** une adresse disponible et des données valides, **quand** je valide l’inscription, **alors** un compte utilisateur est créé.
 - **Étant donné** une adresse déjà enregistrée, **quand** je valide l’inscription avec cette adresse, **alors** l’API renvoie `409`, l’interface affiche un message et aucun doublon ne se crée.
+- **Étant donné** un compte créé, **quand** son mot de passe est stocké, **alors** seul un hash Argon2id est conservé et le mot de passe en clair n’est pas écrit en base.
 
 ## STORY-01.2 — Se connecter
 
 **Priorité** · Indispensable
 
-En tant qu’étudiant, je veux me connecter pour accéder à mon espace de lecture.
+En tant qu’utilisateur, je veux me connecter pour accéder à mon espace privé.
 
 - **Étant donné** mon compte et mes identifiants valides, **quand** je me connecte, **alors** ma session s’ouvre et j’accède aux pages réservées.
 - **Étant donné** des identifiants invalides, **quand** je me connecte, **alors** la connexion est refusée et aucune session ne s’ouvre.
 
-## STORY-01.3 — Protéger les opérations réservées
+## STORY-01.3 — Isoler la bibliothèque privée
 
 **Priorité** · Indispensable
 
-En tant qu’enseignant, je veux que la publication soit réservée aux comptes autorisés pour protéger le catalogue.
+En tant qu’utilisateur, je veux que mes livres importés restent privés et que personne d’autre ne puisse les consulter.
 
-- **Étant donné** une requête sans session valide, **quand** elle atteint une route réservée, **alors** la passerelle renvoie `401`.
-- **Étant donné** un compte étudiant connecté, **quand** il tente de créer une fiche ou d’importer une œuvre, **alors** le service refuse l’opération et aucune donnée de publication ne change.
-- **Étant donné** un compte enseignant connecté et des données valides, **quand** il effectue ces opérations, **alors** les droits d’accès lui permettent de poursuivre.
+- **Étant donné** un utilisateur connecté, **quand** il importe un fichier autorisé, **alors** le livre est associé à son compte et absent du catalogue public.
+- **Étant donné** un autre compte ou une requête anonyme, **quand** il tente de lire le livre privé, **alors** l’API refuse l’accès sans révéler son existence (`401` anonyme, `404` autre compte).
+- **Étant donné** un utilisateur connecté, **quand** il demande un résumé ou un audio, **alors** seul le propriétaire peut consulter le suivi ; les résultats de fichiers personnels restent privés, tandis que seuls les résultats de sources/licences autorisant leur partage peuvent être réutilisés à travers la demande propre d’un autre utilisateur.

@@ -1,0 +1,26 @@
+name: Repository checks
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
+
+jobs:
+  repository-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Run Node.js tests
+        run: node --test
+      - name: Check shell scripts
+        run: bash -n infra/kafka/create-topics.sh infra/postgres/init-databases.sh infra/mongo/init-replica-set.sh
+      - name: Validate Docker Compose
+        run: docker compose --env-file .env.example config --quiet
