@@ -67,6 +67,15 @@ Raccourcis disponibles : `make help`, `make up`, `make ps`, `make logs`,
 Les scripts d'initialisation SQL/Mongo ne s'exécutent qu'à la création des
 volumes.
 
+Pour préparer les tests du service Contenu, installez ses dépendances une fois
+depuis PowerShell :
+
+```powershell
+Push-Location apps\contenu
+npm ci
+Pop-Location
+```
+
 Les valeurs de `.env.example` sont réservées au développement local. Ne
 committez jamais `.env`, de vrais secrets, ni des documents sans autorisation
 de partage.

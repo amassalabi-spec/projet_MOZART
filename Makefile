@@ -26,3 +26,4 @@ check:
 
 test:
 	node --test
+	cd apps/contenu && npm test

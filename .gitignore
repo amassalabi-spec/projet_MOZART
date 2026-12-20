@@ -10,6 +10,7 @@ codex_sessions/
 node_modules/
 .next/
 dist/
+spec-dist/
 coverage/
 .turbo/
 .cache/
