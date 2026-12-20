@@ -24,6 +24,14 @@ function hasExpectedToken(actual: string | undefined, expected: string | undefin
   return actualBytes.length === expectedBytes.length && timingSafeEqual(actualBytes, expectedBytes);
 }
 
+function readTrustedUserId(request: MozartRequest): string | undefined {
+  const userId = request.header("x-utilisateur-id") ?? request.header("x-user-id");
+  if (userId && !isValidUuid(userId)) {
+    throw new UnauthorizedException("Invalid user identity");
+  }
+  return userId;
+}
+
 @Injectable()
 export class GatewayIdentityGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
@@ -31,11 +39,7 @@ export class GatewayIdentityGuard implements CanActivate {
     if (!hasExpectedToken(request.header("x-service-token"), process.env.GATEWAY_SERVICE_TOKEN)) {
       throw new UnauthorizedException("Gateway service identity is required");
     }
-    const userId = request.header("x-user-id");
-    if (userId && !isValidUuid(userId)) {
-      throw new UnauthorizedException("Invalid user identity");
-    }
-    request.userId = userId;
+    request.userId = readTrustedUserId(request);
     return true;
   }
 }
@@ -47,6 +51,21 @@ export class WorkerIdentityGuard implements CanActivate {
     if (!hasExpectedToken(request.header("x-service-token"), process.env.WORKER_SERVICE_TOKEN)) {
       throw new UnauthorizedException("Worker service identity is required");
     }
+    return true;
+  }
+}
+
+@Injectable()
+export class InternalServiceGuard implements CanActivate {
+  canActivate(context: ExecutionContext): boolean {
+    const request = context.switchToHttp().getRequest<MozartRequest>();
+    const serviceToken = request.header("x-service-token");
+    const accepted = [process.env.REQUESTS_SERVICE_TOKEN, process.env.WORKER_SERVICE_TOKEN]
+      .some((expected) => hasExpectedToken(serviceToken, expected));
+    if (!accepted) {
+      throw new UnauthorizedException("Service identity is required");
+    }
+    request.userId = readTrustedUserId(request);
     return true;
   }
 }

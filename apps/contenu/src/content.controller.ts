@@ -18,6 +18,7 @@ import type { Request, Response } from "express";
 import { ContentService } from "./content.service";
 import {
   GatewayIdentityGuard,
+  InternalServiceGuard,
   MozartRequest,
   WorkerIdentityGuard,
   requireUserId,
@@ -112,6 +113,25 @@ export class ContentController {
   }
 
   @Get("livres/:bookId/chapitres/:chapterNumber")
+  async getChapter(
+    @Req() request: MozartRequest,
+    @Param("bookId") bookId: string,
+    @Param("chapterNumber") chapterNumber: string,
+  ): Promise<Record<string, unknown>> {
+    const number = Number(chapterNumber);
+    if (!Number.isSafeInteger(number) || number < 1) {
+      throw new BadRequestException("chapterNumber must be a positive integer");
+    }
+    return this.content.getChapter(bookId, number, request.userId);
+  }
+}
+
+@Controller("internal/books")
+@UseGuards(InternalServiceGuard)
+export class InternalBooksController {
+  constructor(private readonly content: ContentService) {}
+
+  @Get(":bookId/chapters/:chapterNumber")
   async getChapter(
     @Req() request: MozartRequest,
     @Param("bookId") bookId: string,

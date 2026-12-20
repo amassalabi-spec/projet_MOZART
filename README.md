@@ -76,6 +76,19 @@ npm ci
 Pop-Location
 ```
 
+Pour le service Requêtes, installez ses dépendances puis appliquez ses
+migrations PostgreSQL (le service Compose les applique aussi au démarrage) :
+
+```powershell
+Push-Location apps\requetes
+npm ci
+npm run build
+$env:REQUESTS_DATABASE_URL = "postgres://requests_user:mozart-requests-local-only@localhost:5432/requetes"
+npm run migrate
+npm test
+Pop-Location
+```
+
 Les valeurs de `.env.example` sont réservées au développement local. Ne
 committez jamais `.env`, de vrais secrets, ni des documents sans autorisation
 de partage.

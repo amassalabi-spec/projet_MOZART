@@ -130,6 +130,7 @@ services:
       MONGO_CONTENT_DATABASE: ${MONGO_CONTENT_DATABASE:-contenu}
       GATEWAY_SERVICE_TOKEN: ${GATEWAY_SERVICE_TOKEN:-mozart-gateway-local-only}
       WORKER_SERVICE_TOKEN: ${WORKER_SERVICE_TOKEN:-mozart-worker-local-only}
+      REQUESTS_SERVICE_TOKEN: ${REQUESTS_SERVICE_TOKEN:-mozart-requests-local-only}
       CATALOG_SERVICE_TOKEN: ${CATALOG_SERVICE_TOKEN:-mozart-catalogue-local-only}
       CATALOG_INTERNAL_URL: ${CATALOG_INTERNAL_URL:-http://catalogue:3000}
       ALLOWED_SOURCE_IDS: ${ALLOWED_SOURCE_IDS:-}
@@ -159,6 +160,66 @@ services:
     depends_on:
       mongo-rs-init:
         condition: service_completed_successfully
+      kafka:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  requetes:
+    build:
+      context: ./apps/requetes
+    command: ["sh", "-c", "node dist/database/migrate-cli.js && node dist/main.js"]
+    environment:
+      PORT: 3000
+      REQUESTS_DATABASE_URL: postgres://requests_user:${REQUESTS_DB_PASSWORD:-mozart-requests-local-only}@postgres:5432/requetes
+      GATEWAY_SERVICE_TOKEN: ${GATEWAY_SERVICE_TOKEN:-mozart-gateway-local-only}
+      CONTENT_INTERNAL_URL: ${CONTENT_INTERNAL_URL:-http://contenu:3000}
+      CONTENT_SERVICE_TOKEN: ${REQUESTS_SERVICE_TOKEN:-mozart-requests-local-only}
+      CONTENT_TIMEOUT_MS: ${CONTENT_TIMEOUT_MS:-3000}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      contenu:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/sante/pret').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+
+  requetes-outbox:
+    build:
+      context: ./apps/requetes
+    command: ["node", "dist/outbox-relay.js"]
+    environment:
+      REQUESTS_DATABASE_URL: postgres://requests_user:${REQUESTS_DB_PASSWORD:-mozart-requests-local-only}@postgres:5432/requetes
+      KAFKA_BROKERS: kafka:9092
+    depends_on:
+      requetes:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  requetes-statuts:
+    build:
+      context: ./apps/requetes
+    command: ["node", "dist/status-consumer.js"]
+    environment:
+      REQUESTS_DATABASE_URL: postgres://requests_user:${REQUESTS_DB_PASSWORD:-mozart-requests-local-only}@postgres:5432/requetes
+      KAFKA_BROKERS: kafka:9092
+    depends_on:
+      requetes:
+        condition: service_healthy
       kafka:
         condition: service_healthy
       kafka-init:
