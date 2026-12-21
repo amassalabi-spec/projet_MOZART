@@ -52,10 +52,14 @@ async function main(): Promise<void> {
   const consumer = kafka.consumer({ groupId: "requetes" });
   const topic = "mozart.requetes.statuts";
   let stopping = false;
+  let releaseStop: (() => void) | undefined;
+  const stopped = new Promise<void>((resolve) => {
+    releaseStop = resolve;
+  });
   const stop = (): void => {
     if (stopping) return;
     stopping = true;
-    void consumer.disconnect().catch(() => undefined);
+    releaseStop?.();
   };
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
@@ -63,6 +67,7 @@ async function main(): Promise<void> {
   try {
     await consumer.connect();
     await consumer.subscribe({ topic, fromBeginning: false });
+    if (stopping) return;
     await consumer.run({
       autoCommit: false,
       eachMessage: async ({ topic: messageTopic, partition, message }) => {
@@ -92,6 +97,7 @@ async function main(): Promise<void> {
         }
       },
     });
+    await stopped;
   } finally {
     await consumer.disconnect();
     await app.close();
