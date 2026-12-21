@@ -1,12 +1,12 @@
 import { ApiError } from "./api.ts";
 import { safeNext } from "./auth.ts";
 
-function record(value: unknown): Record<string, unknown> {
+export function record(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
     ? value as Record<string, unknown> : {};
 }
 
-function text(value: unknown) {
+export function text(value: unknown) {
   return typeof value === "string" ? value.trim() : "";
 }
 
@@ -37,7 +37,7 @@ export function validBookId(id: string) {
   return /^[\w-]+$/.test(id);
 }
 
-function label(value: unknown) {
+export function label(value: unknown) {
   const obj = record(value);
   return text(value) || text(obj.name) || text(obj.label) || text(obj.id);
 }
@@ -61,7 +61,7 @@ export function normalizeBook(value: unknown) {
 
 export type Book = NonNullable<ReturnType<typeof normalizeBook>>;
 
-function items(value: unknown): unknown[] {
+export function items(value: unknown): unknown[] {
   const list = Array.isArray(value) ? value : record(value).items;
   if (!Array.isArray(list)) throw new ApiError(502);
   return list;

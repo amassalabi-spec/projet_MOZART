@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 
 const links = [
-  ["/", "Accueil"], ["/catalogue", "Catalogue"], ["/bibliotheque", "Bibliothèque"],
+  ["/", "Accueil"], ["/catalogue", "Catalogue"], ["/sources", "Sources"], ["/bibliotheque", "Bibliothèque"],
   ["/demandes", "Demandes"], ["/espace", "Mon espace"],
   ["/connexion", "Connexion"], ["/inscription", "Inscription"],
 ];
