@@ -1,12 +1,15 @@
 import {
   BadRequestException,
+  Body,
   Controller,
   Get,
   Headers,
   HttpCode,
+  HttpException,
   HttpStatus,
   Param,
   Post,
+  Put,
   Req,
   Res,
   UploadedFile,
@@ -16,6 +19,7 @@ import {
 import { FileInterceptor } from "@nestjs/platform-express";
 import type { Request, Response } from "express";
 import { ContentService } from "./content.service";
+import { ResultsService } from "./results.service";
 import {
   GatewayIdentityGuard,
   InternalServiceGuard,
@@ -24,6 +28,7 @@ import {
   requireUserId,
 } from "./identity.guards";
 import { MAX_PRIVATE_IMPORT_BYTES } from "./content-validation";
+import { parseRangeHeader } from "./result-validation";
 
 @Controller("api/v1")
 @UseGuards(GatewayIdentityGuard)
@@ -142,6 +147,89 @@ export class InternalBooksController {
       throw new BadRequestException("chapterNumber must be a positive integer");
     }
     return this.content.getChapter(bookId, number, request.userId);
+  }
+}
+
+@Controller("api/v1")
+@UseGuards(GatewayIdentityGuard)
+export class ResultMediaController {
+  constructor(private readonly results: ResultsService) {}
+
+  @Get("resultats/:resultId")
+  async getResult(
+    @Req() request: MozartRequest,
+    @Param("resultId") resultId: string,
+  ): Promise<Record<string, unknown>> {
+    return this.results.getPublicResult(resultId, requireUserId(request));
+  }
+
+  @Get("medias/:mediaId")
+  async getMedia(
+    @Req() request: MozartRequest,
+    @Param("mediaId") mediaId: string,
+    @Headers("range") rangeHeader: string | undefined,
+    @Res() response: Response,
+  ): Promise<void> {
+    const media = await this.results.getOwnedMedia(mediaId, requireUserId(request));
+    const range = parseRangeHeader(rangeHeader, media.totalBytes);
+    response.setHeader("Accept-Ranges", "bytes");
+    if (range === "invalid") {
+      response.setHeader("Content-Range", `bytes */${media.totalBytes}`);
+      throw new HttpException(
+        "Requested range is not satisfiable",
+        HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE,
+      );
+    }
+    if (range) {
+      const length = range.end - range.start + 1;
+      response.status(HttpStatus.PARTIAL_CONTENT);
+      response.setHeader("Content-Range", `bytes ${range.start}-${range.end}/${media.totalBytes}`);
+      response.setHeader("Content-Length", String(length));
+    } else {
+      response.status(HttpStatus.OK);
+      response.setHeader("Content-Length", String(media.totalBytes));
+    }
+    response.setHeader("Content-Type", media.mimeType);
+    response.setHeader("Content-Disposition", 'inline; filename="audio.wav"');
+    const stream = this.results.openMediaStream(media.fileId, range ?? undefined);
+    stream.once("error", () => {
+      if (!response.headersSent) {
+        response.status(HttpStatus.NOT_FOUND).end();
+      } else {
+        response.destroy();
+      }
+    });
+    stream.pipe(response);
+  }
+}
+
+@Controller("internal/results")
+@UseGuards(InternalServiceGuard)
+export class InternalResultsController {
+  constructor(private readonly results: ResultsService) {}
+
+  @Post("cache/resolve")
+  @HttpCode(HttpStatus.OK)
+  async resolveCache(@Body() body: unknown): Promise<Record<string, unknown>> {
+    return this.results.resolveCache(body);
+  }
+
+  @Put(":requestId/:task")
+  @HttpCode(HttpStatus.OK)
+  async storeResult(
+    @Param("requestId") requestId: string,
+    @Param("task") task: string,
+    @Body() body: unknown,
+  ): Promise<Record<string, unknown>> {
+    return this.results.storeResult(requestId, task, body);
+  }
+
+  @Get(":requestId/:task")
+  async getResult(
+    @Param("requestId") requestId: string,
+    @Param("task") task: string,
+  ): Promise<Record<string, unknown>> {
+    return this.results.getInternalResult(requestId, task);
   }
 }
 

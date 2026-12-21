@@ -50,6 +50,7 @@ export class ProblemDetailsFilter implements ExceptionFilter {
       409: "Conflict",
       413: "Payload Too Large",
       415: "Unsupported Media Type",
+      416: "Range Not Satisfiable",
       422: "Unprocessable Entity",
       500: "Internal Server Error",
       502: "Bad Gateway",

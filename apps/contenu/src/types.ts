@@ -1,4 +1,4 @@
-import type { Binary, Document } from "mongodb";
+import type { Binary, Document, ObjectId } from "mongodb";
 
 export type ImportKind = "private" | "source";
 export type ImportStatus = "pending" | "processing" | "completed" | "failed";
@@ -79,4 +79,80 @@ export interface SourceEligibility {
 
 export interface SourceEligibilityProvider {
   requirePublishable(sourceId: string, sourceWorkId: string): Promise<SourceEligibility>;
+  checkShareable?(sourceId: string, sourceWorkId: string): Promise<SourceEligibility | null>;
+}
+
+export type ResultTask =
+  | "summary"
+  | "audio"
+  | "translation"
+  | "reading_sheet"
+  | "flashcards"
+  | "concepts";
+
+export interface ResultProvenance {
+  sourceId: string;
+  sourceWorkId: string;
+  licenseId: string;
+  attribution?: string;
+}
+
+export interface ResultContextDocument extends Document {
+  _id: string;
+  requestId: string;
+  task: ResultTask;
+  userId: string;
+  bookId: string;
+  chapterNumber: number;
+  contentVersion: number;
+  options: Record<string, unknown>;
+  optionsFingerprint: string;
+  processorVersion: string;
+  shareable: boolean;
+  cacheKey?: string;
+  provenance?: ResultProvenance;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface ArtifactDocument extends Document {
+  _id: string;
+  cacheKey: string;
+  task: ResultTask;
+  kind: ResultTask;
+  text?: string;
+  mediaId?: string;
+  fileId?: ObjectId;
+  mimeType?: string;
+  byteLength?: number;
+  provenance: ResultProvenance;
+  contentVersion: number;
+  chapterNumber: number;
+  options: Record<string, unknown>;
+  optionsFingerprint: string;
+  processorVersion: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface ResultDocument extends Document {
+  _id: string;
+  requestId: string;
+  task: ResultTask;
+  userId: string;
+  bookId: string;
+  chapterNumber: number;
+  contentVersion: number;
+  kind: ResultTask;
+  options: Record<string, unknown>;
+  processorVersion: string;
+  shareable: boolean;
+  artifactId?: string;
+  text?: string;
+  mediaId?: string;
+  fileId?: ObjectId;
+  mimeType?: string;
+  byteLength?: number;
+  createdAt: Date;
+  updatedAt: Date;
 }

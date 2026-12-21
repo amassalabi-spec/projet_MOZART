@@ -8,13 +8,17 @@ import {
   type ClientSession,
   type Collection,
   type Db,
+  GridFSBucket,
   MongoClient,
 } from "mongodb";
 import type {
+  ArtifactDocument,
   BookDocument,
   ChapterDocument,
   ImportDocument,
   OutboxDocument,
+  ResultContextDocument,
+  ResultDocument,
   StagedContentDocument,
 } from "./types";
 
@@ -48,6 +52,22 @@ export class MongoService implements OnModuleInit, OnModuleDestroy {
 
   get outbox(): Collection<OutboxDocument> {
     return this.db.collection<OutboxDocument>("outbox_events");
+  }
+
+  get resultContexts(): Collection<ResultContextDocument> {
+    return this.db.collection<ResultContextDocument>("result_contexts");
+  }
+
+  get artifacts(): Collection<ArtifactDocument> {
+    return this.db.collection<ArtifactDocument>("artifacts");
+  }
+
+  get results(): Collection<ResultDocument> {
+    return this.db.collection<ResultDocument>("results");
+  }
+
+  mediaBucket(): GridFSBucket {
+    return new GridFSBucket(this.db, { bucketName: "media" });
   }
 
   async onModuleInit(): Promise<void> {
@@ -121,6 +141,21 @@ export class MongoService implements OnModuleInit, OnModuleDestroy {
         { name: "chapters_book_number_unique", unique: true },
       ),
       this.outbox.createIndex({ publishedAt: 1, createdAt: 1 }, { name: "outbox_pending" }),
+      this.resultContexts.createIndex(
+        { requestId: 1, task: 1 },
+        { name: "result_contexts_request_task_unique", unique: true },
+      ),
+      this.artifacts.createIndex(
+        { cacheKey: 1 },
+        { name: "artifacts_cache_key_unique", unique: true },
+      ),
+      this.artifacts.createIndex({ mediaId: 1 }, { name: "artifacts_media" }),
+      this.results.createIndex(
+        { requestId: 1, task: 1 },
+        { name: "results_request_task_unique", unique: true },
+      ),
+      this.results.createIndex({ mediaId: 1, userId: 1 }, { name: "results_media_owner" }),
+      this.results.createIndex({ userId: 1, createdAt: -1 }, { name: "results_owner_created" }),
     ]);
   }
 }

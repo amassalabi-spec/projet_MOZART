@@ -6,19 +6,47 @@ import {
 } from "@nestjs/common";
 import type { SourceEligibility, SourceEligibilityProvider } from "./types";
 
+function configuredSources(): Set<string> {
+  return new Set(
+    (process.env.ALLOWED_SOURCE_IDS ?? "")
+      .split(",")
+      .map((source) => source.trim())
+      .filter(Boolean),
+  );
+}
+
 @Injectable()
 export class SourceEligibilityClient implements SourceEligibilityProvider {
   async requirePublishable(sourceId: string, sourceWorkId: string): Promise<SourceEligibility> {
-    const allowedSources = new Set(
-      (process.env.ALLOWED_SOURCE_IDS ?? "")
-        .split(",")
-        .map((source) => source.trim())
-        .filter(Boolean),
-    );
-    if (!allowedSources.has(sourceId)) {
+    if (!configuredSources().has(sourceId)) {
       throw new NotFoundException("Configured source or work not found");
     }
 
+    const eligibility = await this.fetchEligibility(sourceId, sourceWorkId);
+    if (!eligibility.publishable || !eligibility.processable) {
+      throw new UnprocessableEntityException("Source or license is not authorized for publication");
+    }
+    return eligibility;
+  }
+
+  async checkShareable(
+    sourceId: string,
+    sourceWorkId: string,
+  ): Promise<SourceEligibility | null> {
+    if (!configuredSources().has(sourceId)) return null;
+    try {
+      const eligibility = await this.fetchEligibility(sourceId, sourceWorkId);
+      return eligibility.shareable ? eligibility : null;
+    } catch {
+      // An unavailable, unknown or invalid authorization never enables sharing.
+      return null;
+    }
+  }
+
+  private async fetchEligibility(
+    sourceId: string,
+    sourceWorkId: string,
+  ): Promise<SourceEligibility> {
     const catalogUrl = process.env.CATALOG_INTERNAL_URL;
     const serviceToken = process.env.CATALOG_SERVICE_TOKEN;
     if (!catalogUrl || !serviceToken) {
@@ -70,9 +98,6 @@ export class SourceEligibilityClient implements SourceEligibilityProvider {
       || (eligibility.attribution !== undefined && eligibility.attribution.length > 1000)
     ) {
       throw new ServiceUnavailableException("Catalog returned an invalid eligibility response");
-    }
-    if (!eligibility.publishable || !eligibility.processable) {
-      throw new UnprocessableEntityException("Source or license is not authorized for publication");
     }
     return eligibility;
   }

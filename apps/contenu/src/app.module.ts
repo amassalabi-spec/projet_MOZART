@@ -3,8 +3,11 @@ import {
   ContentController,
   InternalBooksController,
   InternalImportController,
+  InternalResultsController,
+  ResultMediaController,
 } from "./content.controller";
 import { ContentService } from "./content.service";
+import { ResultsService } from "./results.service";
 import {
   GatewayIdentityGuard,
   InternalServiceGuard,
@@ -19,6 +22,8 @@ import { HealthController } from "./health.controller";
     ContentController,
     InternalBooksController,
     InternalImportController,
+    InternalResultsController,
+    ResultMediaController,
     HealthController,
   ],
   providers: [
@@ -26,6 +31,7 @@ import { HealthController } from "./health.controller";
     GatewayIdentityGuard,
     InternalServiceGuard,
     MongoService,
+    ResultsService,
     SourceEligibilityClient,
     WorkerIdentityGuard,
   ],
