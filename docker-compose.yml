@@ -121,6 +121,149 @@ services:
     entrypoint: ["/bin/bash", "/init-replica-set.sh"]
     restart: "no"
 
+  contenu:
+    build:
+      context: ./apps/contenu
+    environment:
+      PORT: 3000
+      MONGO_CONTENT_URI: mongodb://${MONGO_CONTENT_USER:-mozart_content}:${MONGO_CONTENT_PASSWORD:-mozart-content-local-only}@mongo:27017/${MONGO_CONTENT_DATABASE:-contenu}?authSource=${MONGO_CONTENT_DATABASE:-contenu}&replicaSet=rs0
+      MONGO_CONTENT_DATABASE: ${MONGO_CONTENT_DATABASE:-contenu}
+      GATEWAY_SERVICE_TOKEN: ${GATEWAY_SERVICE_TOKEN:-mozart-gateway-local-only}
+      WORKER_SERVICE_TOKEN: ${WORKER_SERVICE_TOKEN:-mozart-worker-local-only}
+      REQUESTS_SERVICE_TOKEN: ${REQUESTS_SERVICE_TOKEN:-mozart-requests-local-only}
+      CATALOG_SERVICE_TOKEN: ${CATALOG_SERVICE_TOKEN:-mozart-catalogue-local-only}
+      CATALOG_INTERNAL_URL: ${CATALOG_INTERNAL_URL:-http://catalogue:3000}
+      ALLOWED_SOURCE_IDS: ${ALLOWED_SOURCE_IDS:-}
+    depends_on:
+      mongo-rs-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/sante/pret').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+
+  contenu-outbox:
+    build:
+      context: ./apps/contenu
+    command: ["node", "dist/outbox-relay.js"]
+    environment:
+      MONGO_CONTENT_URI: mongodb://${MONGO_CONTENT_USER:-mozart_content}:${MONGO_CONTENT_PASSWORD:-mozart-content-local-only}@mongo:27017/${MONGO_CONTENT_DATABASE:-contenu}?authSource=${MONGO_CONTENT_DATABASE:-contenu}&replicaSet=rs0
+      MONGO_CONTENT_DATABASE: ${MONGO_CONTENT_DATABASE:-contenu}
+      KAFKA_BROKERS: kafka:9092
+    depends_on:
+      mongo-rs-init:
+        condition: service_completed_successfully
+      kafka:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  requetes:
+    build:
+      context: ./apps/requetes
+    command: ["sh", "-c", "node dist/database/migrate-cli.js && node dist/main.js"]
+    environment:
+      PORT: 3000
+      REQUESTS_DATABASE_URL: postgres://requests_user:${REQUESTS_DB_PASSWORD:-mozart-requests-local-only}@postgres:5432/requetes
+      GATEWAY_SERVICE_TOKEN: ${GATEWAY_SERVICE_TOKEN:-mozart-gateway-local-only}
+      CONTENT_INTERNAL_URL: ${CONTENT_INTERNAL_URL:-http://contenu:3000}
+      CONTENT_SERVICE_TOKEN: ${REQUESTS_SERVICE_TOKEN:-mozart-requests-local-only}
+      CONTENT_TIMEOUT_MS: ${CONTENT_TIMEOUT_MS:-3000}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      contenu:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/sante/pret').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+
+  requetes-outbox:
+    build:
+      context: ./apps/requetes
+    command: ["node", "dist/outbox-relay.js"]
+    environment:
+      REQUESTS_DATABASE_URL: postgres://requests_user:${REQUESTS_DB_PASSWORD:-mozart-requests-local-only}@postgres:5432/requetes
+      KAFKA_BROKERS: kafka:9092
+    depends_on:
+      requetes:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  requetes-statuts:
+    build:
+      context: ./apps/requetes
+    command: ["node", "dist/status-consumer.js"]
+    environment:
+      REQUESTS_DATABASE_URL: postgres://requests_user:${REQUESTS_DB_PASSWORD:-mozart-requests-local-only}@postgres:5432/requetes
+      KAFKA_BROKERS: kafka:9092
+      KAFKA_STATUS_CONSUMER_GROUP: ${KAFKA_STATUS_CONSUMER_GROUP:-requetes}
+    depends_on:
+      requetes:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  traitement:
+    build:
+      context: ./apps/traitement
+    environment:
+      PORT: 3000
+      KAFKA_BROKERS: kafka:9092
+      KAFKA_CONSUMER_GROUP: ${KAFKA_CONSUMER_GROUP:-traitement}
+      KAFKA_FROM_BEGINNING: ${KAFKA_FROM_BEGINNING:-true}
+      CONTENT_INTERNAL_URL: ${CONTENT_INTERNAL_URL:-http://contenu:3000}
+      WORKER_SERVICE_TOKEN: ${WORKER_SERVICE_TOKEN:-mozart-worker-local-only}
+      CONTENT_SERVICE_TOKEN: ${WORKER_SERVICE_TOKEN:-mozart-worker-local-only}
+      CONTENT_TIMEOUT_MS: ${CONTENT_TIMEOUT_MS:-3000}
+      CONTENT_IMPORT_TIMEOUT_MS: ${CONTENT_IMPORT_TIMEOUT_MS:-10000}
+      SOURCE_CONNECTORS: ${SOURCE_CONNECTORS:-}
+      SOURCE_CONNECTOR_TIMEOUT_MS: ${SOURCE_CONNECTOR_TIMEOUT_MS:-10000}
+      PROCESSOR_VERSION: ${PROCESSOR_VERSION:-1.0.0}
+      AUDIO_ENABLED: ${AUDIO_ENABLED:-false}
+      RETRY_DELAYS_MS: ${RETRY_DELAYS_MS:-2000,4000,8000}
+    depends_on:
+      contenu:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/sante/pret').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+
   kafka-ui:
     image: provectuslabs/kafka-ui:v0.7.2
     depends_on:

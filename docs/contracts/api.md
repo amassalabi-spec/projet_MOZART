@@ -32,9 +32,9 @@ Docker.
 | `GET /api/v1/livres?q=&langue=&page=&taille=` | catalog | public | `200` paginé; `400` |
 | `GET /api/v1/livres/{bookId}` | catalog | public | `200` pour une œuvre publique; `404` |
 | `GET /api/v1/sources/oeuvres?q=&sourceId=&page=&taille=` | catalog | public | `200` paginé, uniquement sources configurées; `400` |
-| `POST /api/v1/sources/{sourceId}/oeuvres/{sourceWorkId}/imports` | content | connecté | `202` + `Location`; ingestion asynchrone; `400`, `401`, `404`, `409` |
+| `POST /api/v1/sources/{sourceId}/oeuvres/{sourceWorkId}/imports` | content | connecté | `202` + `Location`; ingestion asynchrone; `400`, `401`, `404`, `409`, `422`, `503` |
 | `POST /api/v1/bibliotheque/imports` | content | connecté | `202` + `Location`; UTF-8 `.txt`, max 10 MiB; `400`, `401`, `413`, `415` |
-| `GET /api/v1/imports/{importId}` | content | propriétaire de l'import | `200`; `404` |
+| `GET /api/v1/imports/{importId}` | content | propriétaire de l'import | `200` avec état; `404` |
 | `GET /api/v1/bibliotheque` | content | connecté | `200`, livres privés du propriétaire uniquement |
 | `GET /api/v1/bibliotheque/{bookId}` | content | propriétaire | `200`; `404` si le livre privé n'existe pas ou appartient à un autre compte |
 | `GET /api/v1/livres/{bookId}/chapitres` | content | public ou propriétaire | `200`; `404` |
@@ -66,12 +66,32 @@ identité de service et ont un délai d'expiration.
 
 | Méthode et route | Propriétaire | Invariant |
 |---|---|---|
+| `POST /internal/imports/{importId}/start` | content | Réservé au worker ; transition idempotente `pending -> processing`, sans reculer un état terminal |
+| `GET /internal/imports/{importId}/content` | content | Réservé au worker ; retourne un contenu privé en attente et son `userId`, sans transporter le texte dans Kafka |
+| `POST /internal/imports/{importId}/complete` | content | Réservé au worker ; finalise idempotemment l'import dans une transaction Mongo ; pour une source, reçoit `{title, chapters}` ; pour un fichier privé, le contenu est découpé par `content` |
+| `POST /internal/imports/{importId}/fail` | content | Réservé au worker ; enregistre un code d'échec terminal et supprime le staging privé dans la même transaction |
 | `GET /internal/books/{bookId}/chapters/{chapterNumber}` | content | Lit un chapitre prêt sans accès direct à MongoDB ; vérifie le `userId` de confiance fourni par le service appelant pour les livres privés |
 | `GET /internal/sources/{sourceId}/works/{sourceWorkId}/eligibility` | catalog | Retourne séparément l'admissibilité de publication, de traitement et de partage du résultat transformé, d'après la source, la provenance et la licence |
 | `POST /internal/results/cache/resolve` | content | Reçoit `requestId`, `userId`, `bookId`, `chapterNumber`, tâche, options déjà normalisées et `processorVersion` ; résout provenance/version et vérifie avec Catalogue le droit de partage ; enregistre le contexte idempotent pour la tâche ; `200 {cacheHit: true, resultId}` sur hit en créant/résolvant la référence propre à la demande, sinon `200 {cacheHit: false}` |
 | `PUT /internal/results/{requestId}/{task}` | content | Après miss, enregistre le résultat privé lié au contexte de résolution (conflit de propriétaire refusé) et alimente le référentiel partagé uniquement si l'admissibilité est confirmée ; upsert idempotent, une référence par demande et type |
 | `GET /internal/results/{requestId}/{task}` | content | Retourne uniquement le résultat appartenant à la tâche |
 | `GET /.well-known/jwks.json` | auth | Expose les clés publiques, jamais la clé privée |
+
+Les routes `content` internes acceptent uniquement un appel de service
+authentifié ; les routes sous `/api/v1` ne font confiance à `x-user-id` qu'après
+validation de l'identité du gateway. L'import depuis une source vérifie
+`sourceId` dans la liste configurée, puis consulte `catalog` avec un timeout
+explicite. La réponse d'admissibilité contient `publishable`, `processable`,
+`shareable`, `licenseId` et, si nécessaire, `attribution`. La publication est
+refusée si la source, la provenance ou la licence ne sont pas validées.
+
+Les imports privés sont stockés avec leur propriétaire dans `content` et
+l'événement v2 ne contient que `importId`, `bookId`, `userId` et `contentRef`.
+Opération, staging et outbox sont écrits dans une seule transaction MongoDB.
+Le statut d'import suit `pending -> processing -> completed | failed`.
+Le relay peut republier une ligne si le processus tombe après l'accusé Kafka ;
+le consommateur doit donc rester idempotent. Aucun import privé ne produit
+`contenu.importe`.
 
 ## Statuts de demande
 
