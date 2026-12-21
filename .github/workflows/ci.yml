@@ -18,8 +18,50 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
+      - name: Install Contenu dependencies
+        run: npm ci
+        working-directory: apps/contenu
+      - name: Install Requetes dependencies
+        run: npm ci
+        working-directory: apps/requetes
+      - name: Install Traitement dependencies
+        run: npm ci
+        working-directory: apps/traitement
       - name: Run Node.js tests
         run: node --test
+      - name: Build Contenu
+        run: npm run build
+        working-directory: apps/contenu
+      - name: Build Requetes
+        run: npm run build
+        working-directory: apps/requetes
+      - name: Build Traitement
+        run: npm run build
+        working-directory: apps/traitement
+      - name: Start MongoDB replica set
+        run: |
+          docker compose --env-file .env.example up -d mongo
+          docker compose --env-file .env.example run --rm mongo-rs-init
+      - name: Start PostgreSQL
+        run: docker compose --env-file .env.example up -d --wait postgres
+      - name: Test Contenu
+        env:
+          MONGO_CONTENT_URI: mongodb://mozart_content:mozart-content-local-only@localhost:27017/contenu?authSource=contenu&directConnection=true
+          GATEWAY_SERVICE_TOKEN: mozart-gateway-local-only
+          WORKER_SERVICE_TOKEN: mozart-worker-local-only
+          REQUESTS_SERVICE_TOKEN: mozart-requests-local-only
+        run: npm test
+        working-directory: apps/contenu
+      - name: Test Requetes
+        env:
+          REQUESTS_DATABASE_URL: postgres://requests_user:mozart-requests-local-only@localhost:5432/requetes
+          GATEWAY_SERVICE_TOKEN: mozart-gateway-local-only
+          REQUESTS_SERVICE_TOKEN: mozart-requests-local-only
+        run: npm test
+        working-directory: apps/requetes
+      - name: Test Traitement
+        run: npm test
+        working-directory: apps/traitement
       - name: Check shell scripts
         run: |
           for script in infra/*/*.sh; do

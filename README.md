@@ -67,6 +67,49 @@ Raccourcis disponibles : `make help`, `make up`, `make ps`, `make logs`,
 Les scripts d'initialisation SQL/Mongo ne s'exécutent qu'à la création des
 volumes.
 
+Pour préparer les tests du service Contenu, installez ses dépendances une fois
+depuis PowerShell :
+
+```powershell
+Push-Location apps\contenu
+npm ci
+Pop-Location
+```
+
+Pour le service Requêtes, installez ses dépendances puis appliquez ses
+migrations PostgreSQL (le service Compose les applique aussi au démarrage) :
+
+```powershell
+Push-Location apps\requetes
+npm ci
+npm run build
+$env:REQUESTS_DATABASE_URL = "postgres://requests_user:mozart-requests-local-only@localhost:5432/requetes"
+npm run migrate
+npm test
+Pop-Location
+```
+
+Pour le worker Traitement, installez ses dépendances et lancez ses tests
+unitaires (Kafka et Contenu sont simulés par les tests) :
+
+```powershell
+Push-Location apps\traitement
+npm ci
+npm test
+Pop-Location
+```
+
+Le worker consomme `mozart.contenu.imports-demandes` et
+`mozart.requetes.soumises` avec commits manuels, réessaie les erreurs
+transitoires (2, 4 puis 8 s) et publie les échecs dans `<topic>.dlq`. Les
+sources externes autorisées sont configurées dans `SOURCE_CONNECTORS` sous
+forme d'objet JSON indexé par `sourceId` (`baseUrl`, `token` optionnel,
+`timeoutMs` optionnel) ; aucun texte ni fichier ne transite par Kafka.
+
+La génération audio est désactivée par défaut (`AUDIO_ENABLED=false`) tant
+qu'aucune synthèse vocale n'est intégrée : le générateur WAV actuel n'est qu'un
+placeholder de câblage et ne doit pas être présenté comme la sortie EF-06.
+
 Les valeurs de `.env.example` sont réservées au développement local. Ne
 committez jamais `.env`, de vrais secrets, ni des documents sans autorisation
 de partage.
