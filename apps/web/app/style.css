@@ -58,7 +58,7 @@ figcaption { color: #edd195; }
 .account { max-width: 28rem; margin: clamp(2rem, 7vh, 5rem) auto; }
 form { display: grid; gap: 1.1rem; margin: 1.6rem 0 1rem; }
 label { font-weight: 600; }
-input {
+input, select {
   display: block;
   width: 100%;
   margin-top: .35rem;
@@ -92,4 +92,30 @@ small { display: block; font-size: .9rem; }
   .masthead nav { gap: 0 1rem; }
   .actions { gap: 1rem; }
   blockquote { font-size: 1.45rem; }
+}
+
+.collection { max-width: 58rem; margin: clamp(1.5rem, 6vh, 4rem) auto; }
+.collection h1, .collection .actions, .collection [role="alert"] { margin-block: 1.5rem; }
+.collection h2 { font: 500 1.85rem/1.25 Georgia, serif; margin: 0; }
+.collection label, .collection select, .collection input { min-width: 0; max-width: 100%; }
+.search { grid-template-columns: minmax(0, 1fr) 10rem 7rem auto; align-items: end; }
+.entry, .chapters li { padding-block: 1.25rem; border-bottom: 1px solid #bbc8bf; }
+.entry:first-of-type { border-top: 1px solid #bbc8bf; }
+.author { margin: .45rem 0; font: italic 1.25rem Georgia, serif; }
+.metadata { display: flex; flex-wrap: wrap; gap: .6rem 2rem; margin: 1rem 0 2rem; }
+.entry .metadata { margin-bottom: 0; }
+.metadata dt { color: #50645c; font-size: .85rem; font-weight: 600; }
+.metadata dd { margin: 0; }
+.chapters { padding-left: 2rem; }
+.chapters li { padding-block: .75rem; }
+.reader { max-width: 44rem; }
+.reader nav { justify-content: space-between; }
+.chapter-actions { border-block: 1px solid #bbc8bf; padding-block: 1rem; }
+.chapter-actions label:first-child { flex: 1 1 16rem; }
+.prose { font: 1.25rem/1.8 Georgia, serif; white-space: pre-wrap; overflow-wrap: anywhere; }
+.prose p { margin-block: 1.25em; }
+@media (max-width: 46rem) {
+  .search { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .search label:first-child, .search button { grid-column: 1 / -1; }
+  .chapter-actions label { width: 100%; }
 }
