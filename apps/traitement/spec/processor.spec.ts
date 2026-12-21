@@ -634,7 +634,10 @@ test("summary and WAV generators are deterministic and bounded", () => {
 
   const first = generateWav("Bonjour le monde", { speed: 1 });
   const second = generateWav("Bonjour le monde", { speed: 1 });
+  const chat = generateWav("Le petit chat dort dans le jardin", { speed: 1 });
+  const chien = generateWav("Le petit chien court vers la maison", { speed: 1 });
   assert.deepEqual(first, second);
+  assert.notDeepEqual(chat, chien);
   assert.equal(first.toString("ascii", 0, 4), "RIFF");
   assert.equal(first.toString("ascii", 8, 12), "WAVE");
   assert.equal(first.readUInt16LE(20), 1);

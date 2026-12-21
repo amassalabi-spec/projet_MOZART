@@ -142,7 +142,9 @@ export function loadWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerCo
       "SOURCE_CONNECTOR_TIMEOUT_MS",
     ),
     processorVersion: env.PROCESSOR_VERSION?.trim() || "1.0.0",
-    audioEnabled: parseBoolean(env.AUDIO_ENABLED, true),
+    // No speech synthesis provider is integrated yet. Keep the placeholder
+    // generator disabled by default so it cannot be mistaken for EF-06 audio.
+    audioEnabled: parseBoolean(env.AUDIO_ENABLED, false),
     retryDelaysMs: parseRetryDelays(env.RETRY_DELAYS_MS),
   };
 }

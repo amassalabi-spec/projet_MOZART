@@ -106,6 +106,10 @@ sources externes autorisées sont configurées dans `SOURCE_CONNECTORS` sous
 forme d'objet JSON indexé par `sourceId` (`baseUrl`, `token` optionnel,
 `timeoutMs` optionnel) ; aucun texte ni fichier ne transite par Kafka.
 
+La génération audio est désactivée par défaut (`AUDIO_ENABLED=false`) tant
+qu'aucune synthèse vocale n'est intégrée : le générateur WAV actuel n'est qu'un
+placeholder de câblage et ne doit pas être présenté comme la sortie EF-06.
+
 Les valeurs de `.env.example` sont réservées au développement local. Ne
 committez jamais `.env`, de vrais secrets, ni des documents sans autorisation
 de partage.

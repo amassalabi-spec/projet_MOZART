@@ -1,37 +1,12 @@
 import "reflect-metadata";
 import { NestFactory } from "@nestjs/core";
-import { Kafka } from "kafkajs";
+import { Kafka, type Producer } from "kafkajs";
 import { AppModule } from "./app.module";
 import { RequestsService } from "./requests.service";
-
-interface StatusEventEnvelope {
-  id?: unknown;
-  type?: unknown;
-  version?: unknown;
-  source?: unknown;
-  time?: unknown;
-  correlationId?: unknown;
-  data?: unknown;
-}
-
-function parseStatusEvent(raw: string): Record<string, unknown> {
-  const parsed: unknown = JSON.parse(raw);
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new Error("Status event must be a JSON object");
-  }
-  const envelope = parsed as StatusEventEnvelope;
-  if (
-    envelope.type !== "requete.statut_change"
-    || envelope.version !== 1
-    || envelope.source !== "traitement"
-    || typeof envelope.data !== "object"
-    || envelope.data === null
-    || Array.isArray(envelope.data)
-  ) {
-    throw new Error("Invalid requete.statut_change envelope");
-  }
-  return envelope.data as Record<string, unknown>;
-}
+import {
+  consumeStatusEvent,
+  STATUS_TOPIC,
+} from "./status-event";
 
 async function main(): Promise<void> {
   const app = await NestFactory.createApplicationContext(AppModule, {
@@ -49,8 +24,13 @@ async function main(): Promise<void> {
     clientId: "mozart-requetes-statuts",
     brokers,
   });
-  const consumer = kafka.consumer({ groupId: "requetes" });
-  const topic = "mozart.requetes.statuts";
+  const groupId = process.env.KAFKA_STATUS_CONSUMER_GROUP?.trim() || "requetes";
+  const consumer = kafka.consumer({ groupId });
+  const producer: Producer = kafka.producer({
+    idempotent: true,
+    maxInFlightRequests: 1,
+  });
+
   let stopping = false;
   let releaseStop: (() => void) | undefined;
   const stopped = new Promise<void>((resolve) => {
@@ -64,42 +44,59 @@ async function main(): Promise<void> {
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
 
+  let producerConnected = false;
   try {
+    await producer.connect();
+    producerConnected = true;
     await consumer.connect();
-    await consumer.subscribe({ topic, fromBeginning: false });
+    await consumer.subscribe({ topic: STATUS_TOPIC, fromBeginning: true });
     if (stopping) return;
     await consumer.run({
       autoCommit: false,
       eachMessage: async ({ topic: messageTopic, partition, message }) => {
         if (stopping) return;
         const offset = message.offset;
-        try {
-          if (!message.value) {
-            throw new Error("Empty status event");
-          }
-          const data = parseStatusEvent(message.value.toString("utf8"));
-          await requests.applyTaskStatusChange(data);
-          await consumer.commitOffsets([{
-            topic: messageTopic,
-            partition,
-            offset: (Number(offset) + 1).toString(),
-          }]);
-        } catch (error) {
+        const outcome = await consumeStatusEvent({
+          raw: message.value?.toString("utf8"),
+          requests,
+          publisher: {
+            publish: async (dlqTopic, key, value) => {
+              await producer.send({
+                topic: dlqTopic,
+                acks: -1,
+                messages: [{ key, value: JSON.stringify(value) }],
+              });
+            },
+          },
+          commit: async () => {
+            await consumer.commitOffsets([{
+              topic: messageTopic,
+              partition,
+              offset: (Number(offset) + 1).toString(),
+            }]);
+          },
+          isStopping: () => stopping,
+          onRetry: (error, attempt) => {
+            console.error(
+              `Requests status consumer could not process ${partition}:${offset} `
+              + `(attempt ${attempt + 1}); offset not committed`,
+              error,
+            );
+          },
+        });
+        if (outcome === "dead_letter") {
           console.error(
-            `Requests status consumer rejected message at ${partition}:${offset}`,
-            error,
+            `Requests status consumer dead-lettered invalid event at ${partition}:${offset}`,
           );
-          await consumer.commitOffsets([{
-            topic: messageTopic,
-            partition,
-            offset: (Number(offset) + 1).toString(),
-          }]);
         }
       },
     });
     await stopped;
   } finally {
-    await consumer.disconnect();
+    if (producerConnected) {
+      await producer.disconnect().catch(() => undefined);
+    }
+    await consumer.disconnect().catch(() => undefined);
     await app.close();
   }
 }

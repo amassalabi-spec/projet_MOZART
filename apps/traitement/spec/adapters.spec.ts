@@ -290,6 +290,13 @@ test("worker configuration validates retries, source connectors and service toke
   assert.equal(config.contentInternalUrl, "http://contenu:3000");
   assert.deepEqual(config.kafkaBrokers, ["kafka:9092", "kafka2:9092"]);
   assert.equal(config.audioEnabled, false);
+  assert.equal(loadWorkerConfig({
+    WORKER_SERVICE_TOKEN: "worker-token",
+  }).audioEnabled, false);
+  assert.equal(loadWorkerConfig({
+    WORKER_SERVICE_TOKEN: "worker-token",
+    AUDIO_ENABLED: "true",
+  }).audioEnabled, true);
   assert.deepEqual(config.retryDelaysMs, [1, 2, 3]);
   assert.equal(config.sourceConnectors["source-a"].baseUrl, "http://source-a:8080");
   assert.equal(config.sourceConnectors["source-a"].timeoutMs, 2500);

@@ -217,6 +217,7 @@ services:
     environment:
       REQUESTS_DATABASE_URL: postgres://requests_user:${REQUESTS_DB_PASSWORD:-mozart-requests-local-only}@postgres:5432/requetes
       KAFKA_BROKERS: kafka:9092
+      KAFKA_STATUS_CONSUMER_GROUP: ${KAFKA_STATUS_CONSUMER_GROUP:-requetes}
     depends_on:
       requetes:
         condition: service_healthy
@@ -242,7 +243,7 @@ services:
       SOURCE_CONNECTORS: ${SOURCE_CONNECTORS:-}
       SOURCE_CONNECTOR_TIMEOUT_MS: ${SOURCE_CONNECTOR_TIMEOUT_MS:-10000}
       PROCESSOR_VERSION: ${PROCESSOR_VERSION:-1.0.0}
-      AUDIO_ENABLED: ${AUDIO_ENABLED:-true}
+      AUDIO_ENABLED: ${AUDIO_ENABLED:-false}
       RETRY_DELAYS_MS: ${RETRY_DELAYS_MS:-2000,4000,8000}
     depends_on:
       contenu:

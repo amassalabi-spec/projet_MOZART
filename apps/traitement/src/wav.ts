@@ -1,8 +1,15 @@
+import { createHash } from "node:crypto";
+
 const SAMPLE_RATE = 16_000;
 const CHANNELS = 1;
 const BITS_PER_SAMPLE = 16;
 const MAX_DURATION_SECONDS = 12;
 
+/**
+ * Deterministic placeholder waveform used only for local plumbing tests.
+ * It is not speech synthesis; keep AUDIO_ENABLED=false until a real TTS
+ * provider is integrated for EF-06.
+ */
 export function generateWav(text: string, options: Record<string, unknown> = {}): Buffer {
   const words = text.trim().split(/\s+/).filter(Boolean);
   const requestedSpeed = typeof options.speed === "number" && Number.isFinite(options.speed)
@@ -32,9 +39,10 @@ export function generateWav(text: string, options: Record<string, unknown> = {})
 
   const syllableSamples = Math.floor(SAMPLE_RATE * 0.14);
   const source = words.length > 0 ? words.join(" ") : "audio";
+  const fingerprint = createHash("sha256").update(source, "utf8").digest();
   for (let index = 0; index < totalSamples; index += 1) {
     const wordIndex = Math.floor(index / syllableSamples) % source.length;
-    const code = source.charCodeAt(wordIndex);
+    const code = source.charCodeAt(wordIndex) ^ fingerprint[wordIndex % fingerprint.length];
     const frequency = 190 + (code % 17) * 22;
     const envelope = Math.sin(Math.PI * ((index % syllableSamples) / syllableSamples));
     const sample = Math.sin((2 * Math.PI * frequency * index) / SAMPLE_RATE) * envelope * 0.16;
