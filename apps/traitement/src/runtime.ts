@@ -19,6 +19,7 @@ const pause = (milliseconds: number): Promise<void> =>
 export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger(WorkerRuntime.name);
   private consumer?: Consumer;
+  private releaseConsumer?: () => void;
   private ready = false;
   private stopping = false;
 
@@ -43,6 +44,8 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
   async stop(): Promise<void> {
     this.stopping = true;
     this.ready = false;
+    this.releaseConsumer?.();
+    this.releaseConsumer = undefined;
     if (this.consumer) {
       try {
         await this.consumer.disconnect();
@@ -73,13 +76,20 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
   }
 
   private async runConsumer(): Promise<void> {
+    if (this.stopping) return;
     await this.publisher.connect();
+    if (this.stopping) return;
     const kafka = new Kafka({
       clientId: "mozart-traitement-consumer",
       brokers: this.config.kafkaBrokers,
     });
     const consumer = kafka.consumer({ groupId: this.config.consumerGroup });
     this.consumer = consumer;
+    let release: (() => void) | undefined;
+    const keepAlive = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    this.releaseConsumer = release;
     try {
       await consumer.connect();
       await consumer.subscribe({
@@ -107,7 +117,9 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
           }
         },
       });
+      await keepAlive;
     } finally {
+      if (this.releaseConsumer === release) this.releaseConsumer = undefined;
       this.ready = false;
       if (this.consumer === consumer) this.consumer = undefined;
       try {
