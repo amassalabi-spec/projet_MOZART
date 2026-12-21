@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "lib": ["ES2022", "DOM"],
+    "declaration": false,
+    "sourceMap": false,
+    "outDir": "./spec-dist/",
+    "rootDir": ".",
+    "strict": false,
+    "esModuleInterop": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": false,
+    "skipLibCheck": true
+  },
+  "include": ["src/**/*.ts", "spec/**/*.ts"],
+  "exclude": ["node_modules", "dist", "spec-dist"]
+}
