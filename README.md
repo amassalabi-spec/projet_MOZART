@@ -89,6 +89,23 @@ npm test
 Pop-Location
 ```
 
+Pour le worker Traitement, installez ses dépendances et lancez ses tests
+unitaires (Kafka et Contenu sont simulés par les tests) :
+
+```powershell
+Push-Location apps\traitement
+npm ci
+npm test
+Pop-Location
+```
+
+Le worker consomme `mozart.contenu.imports-demandes` et
+`mozart.requetes.soumises` avec commits manuels, réessaie les erreurs
+transitoires (2, 4 puis 8 s) et publie les échecs dans `<topic>.dlq`. Les
+sources externes autorisées sont configurées dans `SOURCE_CONNECTORS` sous
+forme d'objet JSON indexé par `sourceId` (`baseUrl`, `token` optionnel,
+`timeoutMs` optionnel) ; aucun texte ni fichier ne transite par Kafka.
+
 Les valeurs de `.env.example` sont réservées au développement local. Ne
 committez jamais `.env`, de vrais secrets, ni des documents sans autorisation
 de partage.

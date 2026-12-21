@@ -28,3 +28,4 @@ test:
 	node --test
 	cd apps/contenu && npm test
 	cd apps/requetes && npm test
+	cd apps/traitement && npm test
