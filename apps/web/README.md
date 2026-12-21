@@ -1,6 +1,6 @@
 # MOZART Lecture — Web et BFF
 
-Next.js 16 et TypeScript, Node.js 26. La page d’accueil permet de vérifier la session avec `GET /api/v1/auth/moi`. Les écrans métier relèvent des stories suivantes.
+Next.js 16 et TypeScript, Node.js 26. Après `/inscription`, ouvrir `/connexion`. Le garde `RequireAuth` de `/espace` vérifie la session avec `GET /api/v1/auth/moi`. Une session expirée renvoie à la connexion avec un chemin de retour interne. La déconnexion appelle `POST /api/session/deconnexion` et efface le cookie après contrôle de l’origine.
 
 ## Démarrer depuis la racine du dépôt
 
@@ -50,6 +50,6 @@ npm run build
 npm start
 ```
 
-Le premier test se lance aussi sans installation avec `node --test test/bff.test.mjs`. Il exerce le BFF avec un serveur HTTP local simulé. Les autres commandes exigent les dépendances npm. Arrêter le serveur de développement avant la compilation.
+Les tests se lancent aussi sans installation avec `node --test`. Ils exercent le BFF avec un serveur HTTP local simulé. Les autres commandes exigent les dépendances npm. Arrêter le serveur de développement avant la compilation.
 
 Pour l’intégration réelle, démarrer la passerelle et Auth, puis vérifier dans les outils réseau du navigateur que la connexion renvoie un corps vide, que le cookie est HttpOnly et que le profil répond 200 avec la session et 401 sans elle. Comparer X-Request-Id côté navigateur et passerelle.
