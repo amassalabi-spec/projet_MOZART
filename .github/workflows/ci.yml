@@ -15,6 +15,7 @@ jobs:
     env:
       NEXT_TELEMETRY_DISABLED: "1"
       APPS: auth gateway catalogue contenu requetes traitement web
+      COMPOSE_PROJECT_NAME: mozart-ci
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -54,12 +55,18 @@ jobs:
               echo "::error::No passing tests in $app"
               exit 1
             fi
+            if ! grep -Eq 'skipped 0$' "$report"; then
+              echo "::error::Incomplete test run in $app"
+              exit 1
+            fi
           done
       - name: Test from the web BFF through Kafka and the databases
         run: |
           docker compose --env-file .env.example up -d --build --wait --wait-timeout 360 \
             web catalogue-imports contenu-outbox requetes-outbox requetes-statuts traitement
           node e2e/smoke.mjs
+      - name: Check broker outage, recovery and redelivery
+        run: node e2e/reprise.mjs
       - name: Check container health on failure
         if: failure()
         run: docker compose --env-file .env.example ps -a
