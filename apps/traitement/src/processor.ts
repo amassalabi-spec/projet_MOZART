@@ -57,14 +57,17 @@ export class MessageProcessor {
     this.uuid = deps.uuid ?? randomUUID;
   }
 
-  async process(raw: string, topic: string): Promise<ProcessOutcome> {
+  async process(raw: string, topic: string, key?: string): Promise<ProcessOutcome> {
     let event: ValidatedEvent | null = null;
     try {
       event = parseEvent(raw);
       assertTopicMatches(topic, event);
+      if (key !== undefined && eventKey(event) !== key) {
+        throw permanentError("INVALID_KEY", "Kafka key does not match the event");
+      }
     } catch (error) {
       const processingError = toProcessingError(error);
-      await this.publishDeadLetter(topic, event, raw, processingError, 1);
+      await this.publishDeadLetter(topic, event, processingError, 1);
       return {
         outcome: "dead_letter",
         attempts: 1,
@@ -81,7 +84,7 @@ export class MessageProcessor {
       } catch (error) {
         const processingError = toProcessingError(error);
         if (!processingError.transient || attempts > this.deps.config.retryDelaysMs.length) {
-          await this.publishDeadLetter(topic, event, raw, processingError, attempts);
+          await this.publishDeadLetter(topic, event, processingError, attempts);
           await this.applyFailureSideEffect(event, processingError);
           return {
             outcome: "dead_letter",
@@ -266,7 +269,6 @@ export class MessageProcessor {
   private async publishDeadLetter(
     topic: string,
     event: ValidatedEvent | null,
-    raw: string,
     error: ProcessingError,
     attempts: number,
   ): Promise<void> {
@@ -277,9 +279,7 @@ export class MessageProcessor {
       errorCode: error.errorCode,
       errorMessage: sanitizeErrorMessage(error.message),
     };
-    const envelope = event
-      ? { ...event, ...metadata }
-      : { ...metadata, original: raw.slice(0, 100_000) };
+    const envelope = { ...event, ...metadata };
     const key = event ? eventKey(event) : "invalid";
     await this.deps.publisher.publish(`${topic}.dlq`, key, envelope);
   }

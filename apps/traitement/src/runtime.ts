@@ -15,12 +15,24 @@ import { WORKER_CONFIG } from "./tokens";
 const pause = (milliseconds: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, milliseconds));
 
+// Le client peut rester connecté localement après la perte du broker.
+// Seuls un rattachement au groupe et les battements confirmés renouvellent ce délai.
+export class GroupHealth {
+  private lastContact?: number;
+
+  contact(now = Date.now()): void { this.lastContact = now; }
+  reset(): void { this.lastContact = undefined; }
+  ready(now = Date.now()): boolean {
+    return this.lastContact !== undefined && now - this.lastContact < 12000;
+  }
+}
+
 @Injectable()
 export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger(WorkerRuntime.name);
   private consumer?: Consumer;
   private releaseConsumer?: () => void;
-  private ready = false;
+  private readonly group = new GroupHealth();
   private stopping = false;
 
   constructor(
@@ -38,12 +50,12 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
   }
 
   isReady(): boolean {
-    return this.ready;
+    return !this.stopping && this.group.ready();
   }
 
   async stop(): Promise<void> {
     this.stopping = true;
-    this.ready = false;
+    this.group.reset();
     this.releaseConsumer?.();
     this.releaseConsumer = undefined;
     if (this.consumer) {
@@ -66,7 +78,7 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
       try {
         await this.runConsumer();
       } catch (error) {
-        this.ready = false;
+        this.group.reset();
         if (!this.stopping) {
           this.logger.error("Worker consumer stopped; reconnecting", error instanceof Error ? error.stack : undefined);
         }
@@ -83,30 +95,40 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
       clientId: "mozart-traitement-consumer",
       brokers: this.config.kafkaBrokers,
     });
-    const consumer = kafka.consumer({ groupId: this.config.consumerGroup });
+    const consumer = kafka.consumer({ groupId: this.config.consumerGroup, heartbeatInterval: 3000 });
     this.consumer = consumer;
     let release: (() => void) | undefined;
     const keepAlive = new Promise<void>((resolve) => {
       release = resolve;
     });
     this.releaseConsumer = release;
+    const contact = () => { if (this.consumer === consumer) this.group.contact(); };
+    const lost = () => { if (this.consumer === consumer) this.group.reset(); };
+    consumer.on(consumer.events.GROUP_JOIN, contact);
+    consumer.on(consumer.events.HEARTBEAT, contact);
+    consumer.on(consumer.events.DISCONNECT, lost);
+    consumer.on(consumer.events.STOP, lost);
+    consumer.on(consumer.events.REBALANCING, lost);
+    consumer.on(consumer.events.CRASH, event => {
+      lost();
+      if (!event.payload.restart) release?.();
+    });
     try {
       await consumer.connect();
       await consumer.subscribe({
         topics: [TOPICS.imports, TOPICS.requests],
         fromBeginning: this.config.kafkaFromBeginning,
       });
-      this.ready = true;
       await consumer.run({
         autoCommit: false,
         eachMessage: async ({ topic, partition, message }) => {
           if (this.stopping) return;
           try {
-            await this.processor.process(message.value?.toString("utf8") ?? "", topic);
+            await this.processor.process(message.value?.toString("utf8") ?? "", topic, message.key?.toString("utf8") ?? "");
             await consumer.commitOffsets([{
               topic,
               partition,
-              offset: (Number(message.offset) + 1).toString(),
+              offset: (BigInt(message.offset) + 1n).toString(),
             }]);
           } catch (error) {
             this.logger.error(
@@ -120,7 +142,7 @@ export class WorkerRuntime implements OnApplicationBootstrap, OnApplicationShutd
       await keepAlive;
     } finally {
       if (this.releaseConsumer === release) this.releaseConsumer = undefined;
-      this.ready = false;
+      this.group.reset();
       if (this.consumer === consumer) this.consumer = undefined;
       try {
         await consumer.disconnect();

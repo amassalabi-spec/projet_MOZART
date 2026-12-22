@@ -19,8 +19,7 @@ export function transientError(errorCode: string, message: string): ProcessingEr
 
 export function toProcessingError(error: unknown): ProcessingError {
   if (error instanceof ProcessingError) return error;
-  const message = error instanceof Error ? error.message : "Unexpected processing failure";
-  return new ProcessingError("INTERNAL_ERROR", message, true);
+  return new ProcessingError("INTERNAL_ERROR", "Unexpected processing failure", true);
 }
 
 export function sanitizeErrorMessage(message: string): string {

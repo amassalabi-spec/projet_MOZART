@@ -106,6 +106,14 @@ function validateOptions(value: unknown): Record<string, unknown> {
   if (!isRecord(value)) {
     throw permanentError("INVALID_EVENT", "options must be a JSON object");
   }
+  // Un message peut être produit hors de l'API. Ne jamais relayer d'options libres
+  // vers le cache partagé, le stockage des résultats ou une lettre morte.
+  for (const [key, option] of Object.entries(value)) {
+    if (key === "language" && (option === "fr" || option === "en")) continue;
+    if (key === "summaryLength" && (option === "short" || option === "medium" || option === "long")) continue;
+    if (key === "speed" && typeof option === "number" && option >= 0.5 && option <= 2) continue;
+    throw permanentError("INVALID_EVENT", "Unsupported processing option");
+  }
   return value;
 }
 
