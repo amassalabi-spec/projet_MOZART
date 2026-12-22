@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -133,6 +134,10 @@ export class RequestsService {
       return this.acceptedResult(existing.request, existing.tasks);
     }
 
+    // Un rejeu doit retrouver la demande acceptée avant la désactivation de l'audio.
+    if (input.outputs.includes("audio") && !/^(true|1|yes|on)$/i.test(process.env.AUDIO_ENABLED?.trim() ?? "")) {
+      throw new BadRequestException("Audio is disabled");
+    }
     const correlationId = isValidUuid(request.requestId)
       ? request.requestId
       : randomUUID();

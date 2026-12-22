@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import {
+  BadRequestException,
   ConflictException,
   NotFoundException,
   ServiceUnavailableException,
@@ -16,6 +17,9 @@ import { RequestsService } from "../src/requests.service";
 const databaseAvailable = Boolean(
   process.env.REQUESTS_DATABASE_URL || process.env.REQUESTS_DB_HOST,
 );
+
+// Cette suite utilise les deux formats activés dans Docker Compose.
+process.env.AUDIO_ENABLED = "true";
 
 class RecordingContentClient extends ContentChapterClient {
   readonly calls: {
@@ -195,6 +199,27 @@ test("creates request, tasks and outbox events atomically", {
     }
     assert.equal(eventIds.size, 2);
     assert.deepEqual([...eventTasks].sort(), ["audio", "summary"]);
+  });
+});
+
+test("désactiver l'audio bloque les nouvelles demandes et préserve les renvois idempotents", {
+  skip: !databaseAvailable,
+}, async () => {
+  await withRequests(async ({ requests, newUser, content }) => {
+    const identity = { userId: newUser(), idempotencyKeyHeader: randomUUID(), requestId: randomUUID() };
+    const body = requestBody(randomUUID(), { outputs: ["audio"] });
+    const created = await requests.createRequest(identity, body);
+    try {
+      process.env.AUDIO_ENABLED = "false";
+      const replay = await requests.createRequest(identity, body);
+      assert.equal(replay.request.requestId, created.request.requestId);
+      const next = { ...identity, idempotencyKeyHeader: randomUUID() };
+      await assert.rejects(requests.createRequest(next, body), BadRequestException);
+      assert.equal(content.calls.length, 1);
+      assert.equal((await requests.createRequest(next, requestBody(body.bookId))).request.status, "pending");
+    } finally {
+      process.env.AUDIO_ENABLED = "true";
+    }
   });
 });
 

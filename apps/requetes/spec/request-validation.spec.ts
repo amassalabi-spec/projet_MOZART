@@ -18,16 +18,27 @@ test("request validation normalizes and fingerprints content", () => {
     bookId: bookId.toUpperCase(),
     chapterNumber: 2,
     outputs: ["summary", "audio"],
-    options: { language: "fr", nested: { b: 2, a: 1 } },
+    options: { language: "fr", speed: 1, summaryLength: "short" },
   });
   const second = validateCreateRequest({
     bookId: bookId.toUpperCase(),
     chapterNumber: 2,
     outputs: ["summary", "audio"],
-    options: { nested: { a: 1, b: 2 }, language: "fr" },
+    options: { summaryLength: "short", speed: 1, language: "fr" },
   });
   assert.equal(first.bookId, bookId.toLowerCase());
   assert.equal(fingerprintRequest(first), fingerprintRequest(second));
+});
+
+test("refuse les options privées et les tâches inactives", () => {
+  const input = { bookId: randomUUID(), chapterNumber: 1, outputs: ["summary"] };
+  for (const options of [{ text: "privé" }, { password: "secret" }, { language: "fr personnel" },
+    { speed: 3 }, { speed: NaN }, { summaryLength: "inconnu" }]) {
+    assert.throws(() => validateCreateRequest({ ...input, options }), BadRequestException);
+  }
+  for (const task of ["translation", "concepts", "reading_sheet", "flashcards"]) {
+    assert.throws(() => validateCreateRequest({ ...input, outputs: [task] }), BadRequestException);
+  }
 });
 
 test("request validation rejects malformed requests", () => {

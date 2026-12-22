@@ -24,8 +24,6 @@ export type RequestStatus =
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const MAX_OPTIONS_BYTES = 8192;
-const MAX_OPTIONS_DEPTH = 10;
 const MAX_IDEMPOTENCY_KEY_LENGTH = 128;
 
 export interface CreateRequestInput {
@@ -51,51 +49,21 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return prototype === Object.prototype || prototype === null;
 }
 
-function normalizeJsonValue(value: unknown, depth: number): unknown {
-  if (depth > MAX_OPTIONS_DEPTH) {
-    throw new BadRequestException("Options are nested too deeply");
-  }
-  if (
-    value === null
-    || typeof value === "string"
-    || typeof value === "boolean"
-  ) {
-    return value;
-  }
-  if (typeof value === "number") {
-    if (!Number.isFinite(value)) {
-      throw new BadRequestException("Options must contain valid JSON values");
-    }
-    return value;
-  }
-  if (Array.isArray(value)) {
-    return value.map((item) => normalizeJsonValue(item, depth + 1));
-  }
-  if (isPlainRecord(value)) {
-    const result: Record<string, unknown> = {};
-    for (const key of Object.keys(value)) {
-      if (key === "__proto__" || key === "constructor" || key === "prototype") {
-        throw new BadRequestException("Options contain a forbidden key");
-      }
-      result[key] = normalizeJsonValue(value[key], depth + 1);
-    }
-    return result;
-  }
-  throw new BadRequestException("Options must contain valid JSON values");
-}
-
+// Seules les options de génération peuvent être publiées dans Kafka.
 export function normalizeOptions(input: unknown): Record<string, unknown> {
-  if (input === undefined) {
-    return {};
+  if (input === undefined) return {};
+  if (!isPlainRecord(input)) throw new BadRequestException("options must be a JSON object");
+  const result: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(input)) {
+    if ((key === "language" && (value === "fr" || value === "en"))
+      || (key === "summaryLength" && (value === "short" || value === "medium" || value === "long"))
+      || (key === "speed" && typeof value === "number" && value >= 0.5 && value <= 2)) {
+      result[key] = value;
+    } else {
+      throw new BadRequestException("Unsupported processing option");
+    }
   }
-  if (!isPlainRecord(input)) {
-    throw new BadRequestException("options must be a JSON object");
-  }
-  const normalized = normalizeJsonValue(input, 0) as Record<string, unknown>;
-  if (Buffer.byteLength(stableStringify(normalized), "utf8") > MAX_OPTIONS_BYTES) {
-    throw new BadRequestException("options are too large");
-  }
-  return normalized;
+  return result;
 }
 
 export function stableStringify(value: unknown): string {
@@ -132,35 +100,23 @@ export function validateCreateRequest(body: unknown): CreateRequestInput {
   if (
     !Array.isArray(outputs)
     || outputs.length === 0
-    || outputs.length > TASK_TYPES.length
+    || outputs.length > 2
   ) {
-    throw new BadRequestException("outputs must contain between 1 and 6 task types");
+    throw new BadRequestException("outputs must contain one or two task types");
   }
 
   const validatedOutputs: TaskType[] = [];
   for (const output of outputs) {
-    if (typeof output !== "string" || !(TASK_TYPES as readonly string[]).includes(output)) {
+    if (output !== "summary" && output !== "audio") {
       throw new BadRequestException("outputs contains an unsupported task type");
     }
-    if (validatedOutputs.includes(output as TaskType)) {
+    if (validatedOutputs.includes(output)) {
       throw new BadRequestException("outputs must not contain duplicates");
     }
-    validatedOutputs.push(output as TaskType);
+    validatedOutputs.push(output);
   }
 
   const normalizedOptions = normalizeOptions(options);
-  if (
-    validatedOutputs.includes("translation")
-    && (
-      typeof normalizedOptions.targetLanguage !== "string"
-      || normalizedOptions.targetLanguage.trim().length === 0
-      || normalizedOptions.targetLanguage.length > 64
-    )
-  ) {
-    throw new BadRequestException(
-      "targetLanguage is required for a translation request",
-    );
-  }
 
   return {
     bookId: bookId.toLowerCase(),

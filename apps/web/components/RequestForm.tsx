@@ -1,10 +1,17 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { createContext, useContext, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { buildPayload, prepareIntent, submitRequest, type Intent, type Output } from "../lib/requests";
 import { RequestFailure } from "./RequestResource";
 
+const AudioEnabled = createContext(false);
+
+export function AudioSettings({ enabled, children }: { enabled: boolean; children: ReactNode }) {
+  return <AudioEnabled value={enabled}>{children}</AudioEnabled>;
+}
+
 export function RequestForm({ bookId, number, path }: { bookId: string; number: number; path: string }) {
+  const audioEnabled = useContext(AudioEnabled);
   const intent = useRef<Intent | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [summary, setSummary] = useState(true);
@@ -24,7 +31,7 @@ export function RequestForm({ bookId, number, path }: { bookId: string; number: 
     const fields = new FormData(event.currentTarget);
     const outputs: Output[] = [];
     if (summary) outputs.push("summary");
-    if (audio) outputs.push("audio");
+    if (audioEnabled && audio) outputs.push("audio");
     setBusy(true);
     setError(undefined);
     try {
@@ -40,23 +47,23 @@ export function RequestForm({ bookId, number, path }: { bookId: string; number: 
   }
 
   return <details className="request-panel">
-    <summary>Demander un résumé ou un audio</summary>
+    <summary>{audioEnabled ? "Demander un résumé ou un audio" : "Demander un résumé"}</summary>
     <form onSubmit={submit} onChange={resetIntent}>
       <fieldset disabled={busy}>
         <legend>Choisis au moins un format</legend>
         <div className="formats">
           <label><input type="checkbox" checked={summary} onChange={e => setSummary(e.target.checked)} />Résumé</label>
-          <label><input type="checkbox" checked={audio} onChange={e => setAudio(e.target.checked)} />Audio</label>
+          {audioEnabled && <label><input type="checkbox" checked={audio} onChange={e => setAudio(e.target.checked)} />Audio</label>}
         </div>
         <div className="actions">
-          <label>Langue<select name="language">
+          <label>Langue du texte<select name="language">
             <option value="fr">Français</option><option value="en">Anglais</option>
           </select></label>
           <label>Longueur du résumé<select name="summaryLength" defaultValue="medium" disabled={!summary}>
             <option value="short">Court</option><option value="medium">Moyen</option><option value="long">Long</option>
           </select></label>
         </div>
-        {!summary && !audio && <p role="alert">Sélectionne le résumé, l’audio ou les deux.</p>}
+        {!summary && !audio && <p role="alert">Sélectionne au moins un format.</p>}
         {!accepted && <button disabled={busy || (!summary && !audio)}>
           {busy ? "Envoi en cours…" : "Envoyer la demande"}
         </button>}
