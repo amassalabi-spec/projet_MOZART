@@ -135,7 +135,8 @@ export function loadWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerCo
       10000,
       "CONTENT_IMPORT_TIMEOUT_MS",
     ),
-    sourceConnectors: parseSourceConnectors(env.SOURCE_CONNECTORS),
+    sourceConnectors: parseSourceConnectors(env.SOURCE_CONNECTORS?.trim() ||
+      (env.ATELIER_SOURCE_URL ? JSON.stringify({ atelier: { baseUrl: env.ATELIER_SOURCE_URL } }) : undefined)),
     sourceTimeoutMs: parsePositiveInteger(
       env.SOURCE_CONNECTOR_TIMEOUT_MS,
       10000,
