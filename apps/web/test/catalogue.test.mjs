@@ -119,5 +119,5 @@ test("garde-fous statiques pour le clavier et les écrans de 360 px", async () =
   const reader = await read("livres/[bookId]/chapitres/[chapterNumber]/page.tsx");
   assert.match(reader, /Taille du texte<select/);
   assert.match(reader, /Chapitre<select/);
-  assert.match(reader, /<a href=\{base \+ next\}/);
+  assert.match(reader, /<a href=\{base \+ next \+ suffix\}/);
 });
