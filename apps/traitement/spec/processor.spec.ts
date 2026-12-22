@@ -465,7 +465,8 @@ test("invalid events and wrong topics are dead-lettered without side effects", a
   const invalidDlq = dlqEvents(publisher)[0];
   assert.equal(invalidDlq.topic, `${TOPICS.requests}.dlq`);
   assert.equal(invalidDlq.key, "invalid");
-  assert.equal(invalidDlq.value.original, "{not-json");
+  assert.equal(invalidDlq.value.original, undefined);
+  assert.doesNotMatch(JSON.stringify(invalidDlq), /not-json/);
 
   const wrongTopic = await processor.process(
     JSON.stringify(requestEvent()),
@@ -479,6 +480,24 @@ test("invalid events and wrong topics are dead-lettered without side effects", a
   delete (missingField.data as unknown as Record<string, unknown>).options;
   const invalidData = await processor.process(JSON.stringify(missingField), TOPICS.requests);
   assert.equal(invalidData.errorCode, "INVALID_EVENT");
+});
+
+test("les options privées, les clés incohérentes et les erreurs internes ne divulguent aucun texte en DLQ", async () => {
+  const { processor, publisher, content } = setup();
+  for (const options of [{ text: "privé" }, { language: "privé" }, { speed: 5 }]) {
+    const event = requestEvent({ options });
+    const result = await processor.process(JSON.stringify(event), TOPICS.requests, event.data.requestId);
+    assert.equal(result.errorCode, "INVALID_EVENT");
+  }
+  const event = requestEvent();
+  const wrong = await processor.process(JSON.stringify(event), TOPICS.requests, randomUUID());
+  assert.equal(wrong.errorCode, "INVALID_KEY");
+  assert.equal(content.calls.resolveResult, undefined);
+  content.failures.getChapter = Array(4).fill(new Error("privé"));
+  const failed = await processor.process(JSON.stringify(event), TOPICS.requests, event.data.requestId);
+  assert.equal(failed.errorCode, "INTERNAL_ERROR");
+  assert.equal(dlqEvents(publisher).length, 5);
+  assert.doesNotMatch(JSON.stringify(publisher.events), /privé/);
 });
 
 test("redelivering the same request reuses the persisted result and does not duplicate work", async () => {
