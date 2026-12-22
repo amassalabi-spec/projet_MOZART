@@ -1,0 +1,26 @@
+[
+  {
+    "sourceId": "atelier",
+    "sourceWorkId": "jardin",
+    "title": "Les horloges du jardin",
+    "author": "Atelier MOZART",
+    "language": "fr",
+    "licenseId": "CC0-1.0",
+    "attribution": "MOZART Lecture · texte original de démonstration",
+    "publishable": true,
+    "processable": true,
+    "shareable": true
+  },
+  {
+    "sourceId": "atelier",
+    "sourceWorkId": "letter",
+    "title": "A Letter Across the River",
+    "author": "Atelier MOZART",
+    "language": "en",
+    "licenseId": "CC0-1.0",
+    "attribution": "MOZART Lecture · texte original de démonstration",
+    "publishable": true,
+    "processable": true,
+    "shareable": true
+  }
+]

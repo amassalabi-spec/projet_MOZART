@@ -1,0 +1,15 @@
+{
+  "title": "Les horloges du jardin",
+  "chapters": [
+    {
+      "chapterNumber": 1,
+      "title": "Le cadran",
+      "text": "Au bout du jardin, Lina planta un bâton dans la terre et posa un caillou à la pointe de son ombre. Une heure plus tard, l’ombre avait tourné. Elle plaça une seconde pierre, puis une troisième. Avant le dîner, une petite couronne de galets dessinait le trajet du soleil."
+    },
+    {
+      "chapterNumber": 2,
+      "title": "Un jour de pluie",
+      "text": "Le lendemain, les nuages cachèrent le soleil. Lina ne voyait plus d’ombre, mais elle entendait les gouttes tomber dans un seau. Elle perça un petit trou dans un gobelet et le remplit d’eau. En observant le niveau baisser, elle venait d’inventer une autre façon de mesurer le temps."
+    }
+  ]
+}
