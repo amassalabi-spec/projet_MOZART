@@ -1,10 +1,6 @@
-import { Module } from '@nestjs/common';
-import { HttpExceptionFilter } from './http-exception.filter';
-import { JwtAuthGuard } from './jwt-auth.guard';
-import { GatewayController } from './gateway.controller';
+import { Module } from "@nestjs/common";
+import { GatewayController } from "./gateway.controller";
+import { TokenVerifier } from "./token-verifier";
 
-@Module({
-  providers: [HttpExceptionFilter, JwtAuthGuard],
-  controllers: [GatewayController],
-})
+@Module({ controllers: [GatewayController], providers: [TokenVerifier] })
 export class GatewayModule {}
