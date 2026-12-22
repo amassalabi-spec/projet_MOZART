@@ -1,6 +1,7 @@
 import { Injectable, OnModuleInit, OnModuleDestroy } from "@nestjs/common";
 import { Kafka, Producer, EachMessagePayload } from "kafkajs";
 import { Pool } from "pg";
+import { BadRequestException } from "@nestjs/common";
 
 @Injectable()
 export class ImportsKafkaConsumer implements OnModuleInit, OnModuleDestroy {
@@ -17,8 +18,8 @@ export class ImportsKafkaConsumer implements OnModuleInit, OnModuleDestroy {
     this.producer = this.kafka.producer({ idempotent: true, maxInFlightRequests: 1 });
     this.pool = new Pool({
       connectionString:
-        process.env.DATABASE_URL ??
-        "postgres://requests_user:mozart-requests-local-only@localhost:5432/requetes",
+        process.env.CATALOGUE_DATABASE_URL ??
+        "postgres://catalogue_user:mozart-catalogue-local@localhost:5432/catalogue",
     });
 
     this.running = true;
@@ -64,18 +65,19 @@ export class ImportsKafkaConsumer implements OnModuleInit, OnModuleDestroy {
           event.type !== "contenu.importe" ||
           event.version !== 2 ||
           !event.data?.sourceId ||
-          !event.data?.sourceWorkId
+          !event.data?.sourceWorkId ||
+          !event.data?.title
         ) {
-          await this.produceToDlq(message, "unsupported event type or version");
+          await this.produceToDlq(message, "unsupported event type/version/missing title");
           return;
         }
 
         const { bookId, sourceId, sourceWorkId, licenseId, chapterCount, contentVersion } =
           event.data;
 
-        // Upsert idempotent into catalogue using bookId
         const client = await this.pool.connect();
         try {
+          await client.query("BEGIN");
           await client.query(
             `INSERT INTO public_books (bookId, title, sourceId, sourceWorkId, licenseId, chapterCount, contentVersion, updatedAt)
              VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
@@ -89,7 +91,7 @@ export class ImportsKafkaConsumer implements OnModuleInit, OnModuleDestroy {
                updatedAt = NOW()`,
             [
               bookId,
-              event.data.title ?? null,
+              event.data.title,
               sourceId,
               sourceWorkId,
               licenseId ?? null,
@@ -97,11 +99,14 @@ export class ImportsKafkaConsumer implements OnModuleInit, OnModuleDestroy {
               contentVersion ?? null,
             ]
           );
+          await client.query("COMMIT");
           console.log(
-            `Upserted public_book bookId=${bookId} sourceId=${sourceId}`,
+            `Upserted public_book bookId=${bookId} sourceId=${sourceId} title=${event.data.title}`,
           );
         } catch (err) {
+          await client.query("ROLLBACK");
           console.error("Failed to upsert public_book", err);
+          await this.produceToDlq(message, "database error: " + (err instanceof Error ? err.message : "unknown"));
         } finally {
           client.release();
         }

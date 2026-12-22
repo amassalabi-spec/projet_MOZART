@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from "@nestjs/common";
+import { Injectable, UnauthorizedException, ConflictException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import * as bcrypt from "bcrypt";
@@ -18,7 +18,7 @@ export class AuthService {
     const { email, password, name } = dto;
     const existing = await this.userRepo.findOne({ where: { email } });
     if (existing) {
-      throw new Error("Email already registered");
+      throw new ConflictException("Email already registered");
     }
     const saltRounds = 10;
     const hashedPassword = await bcrypt.hash(password, saltRounds);
@@ -42,11 +42,11 @@ export class AuthService {
     const { email, password } = dto;
     const user = await this.userRepo.findOne({ where: { email } });
     if (!user) {
-      throw new Error("Invalid credentials");
+      throw new UnauthorizedException("Invalid credentials");
     }
     const passwordValid = await bcrypt.compare(password, user.password);
     if (!passwordValid) {
-      throw new Error("Invalid credentials");
+      throw new UnauthorizedException("Invalid credentials");
     }
     return {
       user: {
