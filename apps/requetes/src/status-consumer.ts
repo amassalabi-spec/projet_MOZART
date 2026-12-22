@@ -25,7 +25,7 @@ async function main(): Promise<void> {
     brokers,
   });
   const groupId = process.env.KAFKA_STATUS_CONSUMER_GROUP?.trim() || "requetes";
-  const consumer = kafka.consumer({ groupId });
+  const consumer = kafka.consumer({ groupId, sessionTimeout: 60000 });
   const producer: Producer = kafka.producer({
     idempotent: true,
     maxInFlightRequests: 1,
@@ -43,6 +43,12 @@ async function main(): Promise<void> {
   };
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
+  consumer.on(consumer.events.CRASH, ({ payload }) => {
+    if (!payload.restart) {
+      process.exitCode = 1;
+      stop();
+    }
+  });
 
   let producerConnected = false;
   try {
@@ -53,11 +59,16 @@ async function main(): Promise<void> {
     if (stopping) return;
     await consumer.run({
       autoCommit: false,
-      eachMessage: async ({ topic: messageTopic, partition, message }) => {
+      eachMessage: async ({ topic: messageTopic, partition, message, heartbeat }) => {
         if (stopping) return;
         const offset = message.offset;
         const outcome = await consumeStatusEvent({
           raw: message.value?.toString("utf8"),
+          key: message.key?.toString("utf8") ?? "",
+          sleep: async ms => {
+            await new Promise(resolve => setTimeout(resolve, ms));
+            await heartbeat();
+          },
           requests,
           publisher: {
             publish: async (dlqTopic, key, value) => {
@@ -72,21 +83,20 @@ async function main(): Promise<void> {
             await consumer.commitOffsets([{
               topic: messageTopic,
               partition,
-              offset: (Number(offset) + 1).toString(),
+              offset: (BigInt(offset) + 1n).toString(),
             }]);
           },
           isStopping: () => stopping,
-          onRetry: (error, attempt) => {
+          onRetry: (_error, attempt) => {
             console.error(
               `Requests status consumer could not process ${partition}:${offset} `
               + `(attempt ${attempt + 1}); offset not committed`,
-              error,
             );
           },
         });
         if (outcome === "dead_letter") {
           console.error(
-            `Requests status consumer dead-lettered invalid event at ${partition}:${offset}`,
+            `Requests status consumer dead-lettered event at ${partition}:${offset}`,
           );
         }
       },
