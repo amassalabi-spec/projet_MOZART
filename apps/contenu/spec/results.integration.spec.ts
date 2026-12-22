@@ -61,7 +61,7 @@ async function withResults(
       ownerUserId?: string;
       sourceWorkId?: string;
       licenseId?: string;
-    }) => Promise<{ bookId: string; userId: string }>,
+    }) => Promise<{ bookId: string; userId: string; sourceWorkId: string }>,
   ) => Promise<void>,
 ): Promise<void> {
   const mongo = new MongoService();
@@ -77,7 +77,7 @@ async function withResults(
     ownerUserId?: string;
     sourceWorkId?: string;
     licenseId?: string;
-  }): Promise<{ bookId: string; userId: string }> => {
+  }): Promise<{ bookId: string; userId: string; sourceWorkId: string }> => {
     const bookId = randomUUID();
     const userId = options.ownerUserId ?? randomUUID();
     userIds.push(userId);
@@ -109,7 +109,7 @@ async function withResults(
       text: "Première phrase. Deuxième phrase.",
       createdAt: new Date(),
     });
-    return { bookId, userId };
+    return { bookId, userId, sourceWorkId };
   };
 
   try {
@@ -169,6 +169,7 @@ test("private summary results are owner-only, idempotent and never shared", {
   await withResults(async (mongo, results, catalog, seedBook) => {
     const { bookId, userId } = await seedBook({ visibility: "private" });
     const requestId = randomUUID();
+    const privateText = `Résumé privé de ${requestId}.`;
     const context = {
       requestId,
       userId,
@@ -187,19 +188,21 @@ test("private summary results are owner-only, idempotent and never shared", {
       chapterNumber: 1,
       options: context.options,
       processorVersion: context.processorVersion,
-      text: "Résumé privé.",
+      text: privateText,
     });
     assert.equal(typeof stored.resultId, "string");
     const replay = await results.storeResult(requestId, "summary", {
       userId,
-      text: "Résumé privé.",
+      text: privateText,
     });
     assert.equal(replay.resultId, stored.resultId);
     assert.equal(await mongo.results.countDocuments({ requestId }), 1);
-    assert.equal(await mongo.artifacts.countDocuments({ "provenance.sourceWorkId": { $exists: true } }), 0);
+    const doc = await mongo.results.findOne({ requestId });
+    assert.equal(doc?.shareable, false);
+    assert.equal(doc?.artifactId, undefined);
 
     const ownerView = await results.getPublicResult(String(stored.resultId), userId);
-    assert.equal(ownerView.text, "Résumé privé.");
+    assert.equal(ownerView.text, privateText);
     assert.equal(ownerView.resultId, stored.resultId);
     await assert.rejects(
       results.getPublicResult(String(stored.resultId), randomUUID()),
@@ -226,7 +229,7 @@ test("private summary results are owner-only, idempotent and never shared", {
       results.storeResult(randomUUID(), "summary", { userId, text: "Sans contexte" }),
       (error: unknown) => error instanceof ConflictException && error.getStatus() === 409,
     );
-    assert.equal(await mongo.artifacts.countDocuments({}), 0);
+    assert.equal(await mongo.artifacts.countDocuments({ text: privateText }), 0);
     assert.equal(catalog.eligibility.shareable, true);
   });
 });
@@ -235,7 +238,7 @@ test("shared artifacts are reused across requests while references stay per-owne
   skip: !mongoAvailable,
 }, async () => {
   await withResults(async (mongo, results, catalog, seedBook) => {
-    const { bookId, userId: owner } = await seedBook({
+    const { bookId, userId: owner, sourceWorkId } = await seedBook({
       visibility: "public",
       sourceWorkId: `work-${randomUUID()}`,
     });
@@ -270,7 +273,7 @@ test("shared artifacts are reused across requests while references stay per-owne
     });
     assert.equal(hit.cacheHit, true);
     assert.notEqual(hit.resultId, first.resultId);
-    assert.equal(await mongo.artifacts.countDocuments({}), 1);
+    assert.equal(await mongo.artifacts.countDocuments({ "provenance.sourceWorkId": sourceWorkId }), 1);
     assert.equal(await mongo.results.countDocuments({ requestId: secondRequest }), 1);
     const secondOwnerView = await results.getPublicResult(String(hit.resultId), otherUser);
     assert.equal(secondOwnerView.text, "Résumé partagé.");
@@ -318,7 +321,7 @@ test("shared artifacts are reused across requests while references stay per-owne
       processorVersion: "1.0.0",
       text: "Résumé privé après retrait.",
     });
-    assert.equal(await mongo.artifacts.countDocuments({}), 1);
+    assert.equal(await mongo.artifacts.countDocuments({ "provenance.sourceWorkId": sourceWorkId }), 1);
     const revokedDoc = await mongo.results.findOne({ _id: String(revokedStored.resultId) });
     assert.equal(revokedDoc?.shareable, false);
     assert.equal(revokedDoc?.artifactId, undefined);
@@ -393,7 +396,7 @@ test("concurrent shared result writes keep one artifact and one reference per re
   skip: !mongoAvailable,
 }, async () => {
   await withResults(async (mongo, results, _catalog, seedBook) => {
-    const { bookId, userId } = await seedBook({ visibility: "public" });
+    const { bookId, userId, sourceWorkId } = await seedBook({ visibility: "public" });
     const options = { language: "fr" };
     const requests = [randomUUID(), randomUUID()];
     for (const requestId of requests) {
@@ -418,7 +421,7 @@ test("concurrent shared result writes keep one artifact and one reference per re
       })
     ));
     assert.notEqual(stored[0].resultId, stored[1].resultId);
-    assert.equal(await mongo.artifacts.countDocuments({}), 1);
+    assert.equal(await mongo.artifacts.countDocuments({ "provenance.sourceWorkId": sourceWorkId }), 1);
     assert.equal(await mongo.results.countDocuments({ requestId: { $in: requests } }), 2);
     const docs = await mongo.results.find({ requestId: { $in: requests } }).toArray();
     assert.equal(new Set(docs.map((doc) => doc.artifactId)).size, 1);
@@ -429,7 +432,7 @@ test("shared audio stores one validated GridFS file while each request keeps pri
   skip: !mongoAvailable,
 }, async () => {
   await withResults(async (mongo, results, _catalog, seedBook) => {
-    const { bookId, userId: firstUser } = await seedBook({ visibility: "public" });
+    const { bookId, userId: firstUser, sourceWorkId } = await seedBook({ visibility: "public" });
     const secondUser = randomUUID();
     const thirdUser = randomUUID();
     const options = { voice: "default" };
@@ -468,8 +471,13 @@ test("shared audio stores one validated GridFS file while each request keeps pri
     });
     assert.equal(hit.cacheHit, true);
     assert.notEqual(hit.resultId, first.resultId);
-    assert.equal(await mongo.artifacts.countDocuments({}), 1);
-    assert.equal(await mongo.db.collection("media.files").countDocuments({}), 1);
+    assert.equal(await mongo.artifacts.countDocuments({ "provenance.sourceWorkId": sourceWorkId }), 1);
+    const media = await mongo.db.collection("media.files").find({
+      "metadata.requestId": { $in: [firstRequest, secondRequest] },
+    }).toArray();
+    assert.equal(media.length, 1);
+    assert.equal(media[0].metadata.status, "validated");
+    assert.equal(media[0].metadata.mediaId, first.mediaId);
 
     const secondView = await results.getPublicResult(String(hit.resultId), secondUser);
     assert.equal(secondView.mediaId, first.mediaId);
