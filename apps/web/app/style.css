@@ -104,6 +104,10 @@ small { display: block; font-size: .9rem; }
 .author { margin: .45rem 0; font: italic 1.25rem Georgia, serif; }
 .metadata { display: flex; flex-wrap: wrap; gap: .6rem 2rem; margin: 1rem 0 2rem; }
 .entry .metadata { margin-bottom: 0; }
+.import { margin-block: 1.25rem; }
+.import form { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+.import button { max-width: 100%; white-space: normal; }
+.import [role="status"]:not(:empty) { margin-bottom: .65rem; font-weight: 600; }
 .metadata dt { color: #50645c; font-size: .85rem; font-weight: 600; }
 .metadata dd { margin: 0; }
 .chapters { padding-left: 2rem; }

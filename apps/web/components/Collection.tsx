@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { apiRequest } from "../lib/api";
 import { catalogueError, type Book, type View } from "../lib/catalogue";
+import { libraryError } from "../lib/library";
 
 export function Metadata({ book }: { book: Book }) {
   return <>
@@ -16,8 +17,8 @@ export function Metadata({ book }: { book: Book }) {
   </>;
 }
 
-export function Failure({ error, view, path }: { error: unknown; view: View; path: string }) {
-  const info = catalogueError(error, view, path);
+export function Failure({ error, view, path }: { error: unknown; view: View | "library"; path: string }) {
+  const info = view === "library" ? libraryError(error, path) : catalogueError(error, view, path);
   return <div role="alert">
     <strong>{info.message}</strong>
     {info.detail && info.detail !== info.message && <p>{info.detail}</p>}
@@ -30,7 +31,7 @@ type Result<T> = { data: T } | { error: unknown };
 
 export function Resource<T>({ path, view, load, children }: {
   path: string;
-  view: View;
+  view: View | "library";
   load: (get: (path: `/api/v1/${string}`) => Promise<unknown>) => Promise<T>;
   children: (data: T) => ReactNode;
 }) {

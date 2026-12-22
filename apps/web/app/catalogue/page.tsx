@@ -44,6 +44,7 @@ function Catalogue() {
 export default function Page() {
   return <section className="collection">
     <h1>Catalogue</h1>
+    <a href="/sources">Rechercher une œuvre dans les sources autorisées</a>
     <Suspense fallback={<p role="status">Chargement du catalogue…</p>}><Catalogue /></Suspense>
   </section>;
 }
