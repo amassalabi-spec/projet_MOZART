@@ -29,6 +29,8 @@ const key = randomUUID();
 const body = { bookId, chapterNumber: 1, outputs: ["summary", "audio"], options: { language: "fr", summaryLength: "short" } };
 const requests = api + "/requetes";
 await call(requests, 404, other, { key, body });
+await call(requests, 400, owner, { key, body: { ...body, options: { text: "hors contrat" } } });
+await call(requests, 400, owner, { key, body: { ...body, outputs: ["flashcards"] } });
 const [first, second] = await Promise.all([1, 2].map(() => call(requests, 202, owner, { body, key })));
 assert.equal(first.location, second.location);
 await call(requests, 409, owner, { body: { ...body, outputs: ["summary"] }, key });
@@ -78,6 +80,27 @@ assert.ok(book.attribution && book.licenseId);
 const publicBook = api + "/livres/" + book.bookId;
 assert.equal((await get(publicBook)).title, book.title);
 assert.match((await get(publicBook + "/chapitres/1")).text, /Lina/);
+async function sharedAudio(session) {
+  const accepted = await call(requests, 202, session, {
+    key: randomUUID(),
+    body: { bookId: book.bookId, chapterNumber: 1, outputs: ["audio"], options: { language: "fr" } },
+  });
+  const request = await track(accepted, "requetes", session);
+  const path = api + "/resultats/" + request.outputs[0].resultId;
+  return { path, location: accepted.location, audio: await get(path, session) };
+}
+const a = await sharedAudio(owner);
+await call(a.audio.mediaUrl, 404, other);
+const b = await sharedAudio(other);
+assert.notEqual(a.path, b.path);
+assert.notEqual(a.location, b.location);
+assert.equal(a.audio.mediaId, b.audio.mediaId);
+assert.equal(b.audio.artifactId, undefined);
+await call(a.path, 404, other);
+await call(b.path, 404, owner);
+await call(a.location, 404, other);
+await call(b.audio.mediaUrl, 206, other, { range: "bytes=0-43" });
+console.log("Réutilisation du média autorisé et références de résultats privées OK");
 const logout = await call("/api/session/deconnexion", 204, owner, { method: "POST" });
 assert.ok(logout.headers.getSetCookie().some(c => c.startsWith("__Host-mozart=;") && c.includes("Max-Age=0")));
 console.log("Admissibilité, projection publique, chapitre anonyme et déconnexion OK");
