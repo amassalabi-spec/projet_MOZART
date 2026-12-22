@@ -144,7 +144,7 @@ export function loadWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerCo
     ),
     processorVersion: env.PROCESSOR_VERSION?.trim() || "1.1.0",
     // Le conteneur embarque eSpeak NG. Hors Docker, activer après installation.
-    audioEnabled: parseBoolean(env.AUDIO_ENABLED, false),
+    audioEnabled: /^(true|1|yes|on)$/i.test(env.AUDIO_ENABLED?.trim() ?? ""),
     retryDelaysMs: parseRetryDelays(env.RETRY_DELAYS_MS),
   };
 }
