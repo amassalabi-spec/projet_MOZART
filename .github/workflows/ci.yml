@@ -3,9 +3,7 @@ name: Repository checks
 on:
   pull_request:
   push:
-    branches:
-      - main
-      - master
+    branches: [main, master]
 
 permissions:
   contents: read
@@ -13,59 +11,58 @@ permissions:
 jobs:
   repository-checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      APPS: auth gateway catalogue contenu requetes traitement web
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-      - name: Install Contenu dependencies
-        run: npm ci
-        working-directory: apps/contenu
-      - name: Install Requetes dependencies
-        run: npm ci
-        working-directory: apps/requetes
-      - name: Install Traitement dependencies
-        run: npm ci
-        working-directory: apps/traitement
-      - name: Run Node.js tests
-        run: node --test
-      - name: Build Contenu
-        run: npm run build
-        working-directory: apps/contenu
-      - name: Build Requetes
-        run: npm run build
-        working-directory: apps/requetes
-      - name: Build Traitement
-        run: npm run build
-        working-directory: apps/traitement
-      - name: Start MongoDB replica set
+      - name: Validate scripts, Compose and Kafka contracts
         run: |
-          docker compose --env-file .env.example up -d mongo
-          docker compose --env-file .env.example run --rm mongo-rs-init
-      - name: Start PostgreSQL
-        run: docker compose --env-file .env.example up -d --wait postgres
-      - name: Test Contenu
+          for script in infra/*/*.sh; do bash -n "$script"; done
+          docker compose --env-file .env.example config --quiet
+          node --test tests/contracts/*.test.mjs
+      - name: Install and build all seven applications
+        run: |
+          for app in $APPS; do
+            npm --prefix "apps/$app" ci
+            npm --prefix "apps/$app" run build
+          done
+      - name: Start PostgreSQL and MongoDB
+        run: |
+          docker compose --env-file .env.example up -d --wait postgres mongo
+          docker compose --env-file .env.example run --rm --no-deps mongo-rs-init
+      - name: Run each test suite and require passing tests
+        shell: bash
         env:
-          MONGO_CONTENT_URI: mongodb://mozart_content:mozart-content-local-only@localhost:27017/contenu?authSource=contenu&directConnection=true
+          AUTH_DATABASE_URL: postgres://auth_user:mozart-auth-local-only@127.0.0.1:5432/auth
+          CATALOG_DATABASE_URL: postgres://catalog_user:mozart-catalog-local-only@127.0.0.1:5432/catalogue
+          MONGO_CONTENT_URI: mongodb://mozart_content:mozart-content-local-only@127.0.0.1:27017/contenu?authSource=contenu&directConnection=true
+          REQUESTS_DATABASE_URL: postgres://requests_user:mozart-requests-local-only@127.0.0.1:5432/requetes
           GATEWAY_SERVICE_TOKEN: mozart-gateway-local-only
           WORKER_SERVICE_TOKEN: mozart-worker-local-only
           REQUESTS_SERVICE_TOKEN: mozart-requests-local-only
-        run: npm test
-        working-directory: apps/contenu
-      - name: Test Requetes
-        env:
-          REQUESTS_DATABASE_URL: postgres://requests_user:mozart-requests-local-only@localhost:5432/requetes
-          GATEWAY_SERVICE_TOKEN: mozart-gateway-local-only
-          REQUESTS_SERVICE_TOKEN: mozart-requests-local-only
-        run: npm test
-        working-directory: apps/requetes
-      - name: Test Traitement
-        run: npm test
-        working-directory: apps/traitement
-      - name: Check shell scripts
         run: |
-          for script in infra/*/*.sh; do
-            bash -n "$script" || exit 1
+          set -euo pipefail
+          for app in $APPS; do
+            report="$RUNNER_TEMP/$app.log"
+            NO_COLOR=1 npm --prefix "apps/$app" test | tee "$report"
+            if ! grep -Eq 'pass [1-9][0-9]*$' "$report"; then
+              echo "::error::No passing tests in $app"
+              exit 1
+            fi
           done
-      - name: Validate Docker Compose
-        run: docker compose --env-file .env.example config --quiet
+      - name: Test from the web BFF through Kafka and the databases
+        run: |
+          docker compose --env-file .env.example up -d --build --wait --wait-timeout 360 \
+            web catalogue-imports contenu-outbox requetes-outbox requetes-statuts traitement
+          node e2e/smoke.mjs
+      - name: Check container health on failure
+        if: failure()
+        run: docker compose --env-file .env.example ps -a
+      - name: Stop the isolated CI environment
+        if: always()
+        run: docker compose --env-file .env.example down --volumes
