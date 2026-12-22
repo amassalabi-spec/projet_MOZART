@@ -20,6 +20,8 @@ test("inscription : champs requis, confirmation, nom facultatif et espaces", () 
   assert.ok(signup(credentials).errors.confirmation);
   assert.ok(signup({ ...fields, email: "invalide" }).errors.email);
   assert.ok(signup({ ...fields, password: "" }).errors.password);
+  assert.ok(signup({ ...fields, password: "court" }).errors.password);
+  assert.ok(signup({ ...fields, displayName: "a".repeat(101) }).errors.displayName);
 });
 
 test("connexion : seuls le courriel nettoyé et le mot de passe intact sont transmis", () => {

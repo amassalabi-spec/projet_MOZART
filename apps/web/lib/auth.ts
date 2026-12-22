@@ -14,7 +14,11 @@ export function validateAuth(mode: Mode, fields: Fields) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = "Saisis une adresse courriel valide.";
   if (!password) errors.password = "Saisis ton mot de passe.";
   if (mode === "inscription") {
+    if (password && (password.length < 8 || password.length > 256)) {
+      errors.password = "Choisis un mot de passe de 8 à 256 caractères.";
+    }
     const name = fields.displayName?.trim();
+    if (name && name.length > 100) errors.displayName = "Le nom est limité à 100 caractères.";
     if (name) payload.displayName = name;
     if (!confirmation || confirmation !== password) errors.confirmation = "Les mots de passe doivent être identiques.";
   }

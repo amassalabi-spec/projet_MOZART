@@ -72,7 +72,7 @@ export function AuthForm({ mode, next }: { mode: Mode; next?: string }) {
     <form method="post" noValidate onSubmit={submit} aria-busy={busy}>
       {field("email", "Adresse courriel", "email", "username")}
       {signup && field("displayName", "Nom affiché (facultatif)", "text", "nickname")}
-      {field("password", "Mot de passe", "password", signup ? "new-password" : "current-password")}
+      {field("password", signup ? "Mot de passe (8 à 256 caractères)" : "Mot de passe", "password", signup ? "new-password" : "current-password")}
       {signup && field("confirmation", "Confirmer le mot de passe", "password", "new-password")}
       {error != null && <AuthError error={error} />}
       <button disabled={busy}>{signup ? "Créer mon compte" : "Se connecter"}</button>
