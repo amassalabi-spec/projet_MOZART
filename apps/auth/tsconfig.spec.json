@@ -1,18 +1,11 @@
 {
+  "extends": "./tsconfig.json",
   "compilerOptions": {
-    "target": "ES2022",
-    "module": "CommonJS",
-    "moduleResolution": "Node",
-    "lib": ["ES2022", "DOM"],
-    "declaration": false,
-    "sourceMap": false,
-    "outDir": "./spec-dist/",
+    "noEmit": false,
     "rootDir": ".",
-    "strict": false,
-    "esModuleInterop": true,
-    "experimentalDecorators": true,
-    "emitDecoratorMetadata": false,
-    "skipLibCheck": true
+    "outDir": "./spec-dist",
+    "declaration": false,
+    "sourceMap": false
   },
   "include": ["src/**/*.ts", "spec/**/*.ts"],
   "exclude": ["node_modules", "dist", "spec-dist"]
