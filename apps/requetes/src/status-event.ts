@@ -1,4 +1,5 @@
 import { HttpException } from "@nestjs/common";
+import { isValidUuid } from "./identity.guards";
 import {
   validateStatusChangeInput,
   type StatusChangeInput,
@@ -7,7 +8,7 @@ import {
 export const STATUS_TOPIC = "mozart.requetes.statuts";
 export const STATUS_DLQ_TOPIC = `${STATUS_TOPIC}.dlq`;
 export const STATUS_CONSUMER_NAME = "requetes-statuts";
-export const DEFAULT_STATUS_RETRY_DELAYS_MS = [1000, 2000, 4000, 8000, 30000];
+export const DEFAULT_STATUS_RETRY_DELAYS_MS = [2000, 4000, 8000];
 
 export class InvalidStatusEventError extends Error {
   readonly errorCode = "INVALID_STATUS_EVENT";
@@ -37,15 +38,19 @@ export interface StatusEventResult {
   errorCode?: string;
 }
 
-export interface ConsumeStatusEventOptions {
+interface StatusProcessingOptions {
   raw: string | undefined;
+  key?: string;
   requests: StatusEventRequests;
   publisher: StatusEventPublisher;
-  commit: () => Promise<void>;
   isStopping: () => boolean;
   sleep?: (milliseconds: number) => Promise<void>;
   retryDelaysMs?: number[];
   onRetry?: (error: unknown, attempt: number) => void;
+}
+
+export interface ConsumeStatusEventOptions extends StatusProcessingOptions {
+  commit: () => Promise<void>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -56,92 +61,114 @@ function defaultSleep(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
 
-function sanitizeErrorMessage(error: unknown): string {
-  const message = error instanceof Error ? error.message : "Unknown error";
-  return message
-    .replace(/[\u0000-\u001f\u007f]/g, " ")
-    .slice(0, 500);
+const uuid = (value: unknown): value is string => typeof value === "string" && isValidUuid(value);
+
+function validTime(value: unknown): boolean {
+  if (typeof value !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/i.test(value)
+    || !Number.isFinite(Date.parse(value))) return false;
+  const day = value.slice(0, 10);
+  return new Date(day).toISOString().slice(0, 10) === day;
 }
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : "Invalid status event";
-}
-
-function envelopeFromRaw(raw: string | undefined): Record<string, unknown> | undefined {
-  if (!raw) return undefined;
+function decode(raw?: string): Record<string, unknown> | undefined {
+  if (!raw) return;
   try {
     const parsed: unknown = JSON.parse(raw);
-    return isRecord(parsed) ? parsed : undefined;
+    if (isRecord(parsed)) return parsed;
   } catch {
-    return undefined;
+    // Ne pas inclure le JSON brut dans le journal ni dans la lettre morte.
   }
 }
 
-function keyFromRaw(raw: string | undefined): string {
-  const parsed = envelopeFromRaw(raw);
-  if (
-    parsed
-    && isRecord(parsed.data)
-    && typeof parsed.data.requestId === "string"
-    && parsed.data.requestId.length > 0
-  ) {
-    return parsed.data.requestId;
-  }
-  return "invalid";
-}
-
-function buildDeadLetter(
-  raw: string | undefined,
-  envelope: Record<string, unknown> | undefined,
-  error: InvalidStatusEventError,
-  failedAt: Date,
-): Record<string, unknown> {
-  const base = envelope ?? { original: (raw ?? "").slice(0, 100_000) };
-  return {
-    ...base,
-    failedAt: failedAt.toISOString(),
-    consumer: STATUS_CONSUMER_NAME,
-    attempts: 1,
-    errorCode: error.errorCode,
-    errorMessage: sanitizeErrorMessage(error),
-  };
-}
-
-export function parseStatusEvent(raw: string): ParsedStatusEvent {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    throw new InvalidStatusEventError("Status event is not valid JSON");
-  }
-  if (!isRecord(parsed)) {
-    throw new InvalidStatusEventError("Status event must be a JSON object");
-  }
-  if (
-    parsed.type !== "requete.statut_change"
-    || parsed.version !== 1
-    || parsed.source !== "traitement"
-    || !isRecord(parsed.data)
-  ) {
+export function parseStatusEvent(raw: string, key?: string): ParsedStatusEvent {
+  const event = decode(raw);
+  if (!event || Object.keys(event).length !== 7 || !uuid(event.id) || !uuid(event.correlationId)
+    || !validTime(event.time) || event.type !== "requete.statut_change" || event.version !== 1
+    || event.source !== "traitement" || !isRecord(event.data)) {
     throw new InvalidStatusEventError("Invalid requete.statut_change envelope");
   }
-
-  let data: StatusChangeInput;
-  try {
-    data = validateStatusChangeInput(parsed.data);
-  } catch (error) {
-    throw new InvalidStatusEventError(errorMessage(error));
+  const input = event.data;
+  if ((key !== undefined && key !== input.requestId)
+    || Object.keys(input).some(field => !["requestId", "task", "status", "resultId", "errorCode"].includes(field))
+    || ("resultId" in input && !uuid(input.resultId))
+    || ("errorCode" in input && (typeof input.errorCode !== "string" || !/^[A-Z0-9_]{1,80}$/.test(input.errorCode)))) {
+    throw new InvalidStatusEventError("Invalid status fields or Kafka key");
   }
-  return {
-    envelope: parsed,
-    data,
-    key: data.requestId,
-  };
+  try {
+    const data = validateStatusChangeInput(input);
+    return { envelope: event, data, key: data.requestId };
+  } catch {
+    throw new InvalidStatusEventError("Invalid status payload");
+  }
 }
 
-function isInvalidInputError(error: unknown): boolean {
-  return error instanceof HttpException
-    && (error.getStatus() === 400 || error.getStatus() === 422);
+function permanent(error: unknown): boolean {
+  if (error instanceof HttpException) {
+    const status = error.getStatus();
+    return status >= 400 && status < 500 && status !== 408 && status !== 429;
+  }
+  return isRecord(error) && typeof error.code === "string" && /^(22|23|42)/.test(error.code);
+}
+
+const stopped = Symbol("stopped");
+
+// Chaque opération a son propre budget. Une panne de la DLQ ou du commit
+// laisse l'offset intact pour redélivrance, sans rejouer ici l'écriture SQL.
+async function retry(
+  options: StatusProcessingOptions,
+  operation: () => Promise<unknown>,
+  isPermanent: (error: unknown) => boolean = () => false,
+): Promise<void> {
+  const delays = options.retryDelaysMs ?? DEFAULT_STATUS_RETRY_DELAYS_MS;
+  for (let attempt = 0; !options.isStopping(); attempt++) {
+    try {
+      await operation();
+      return;
+    } catch (error) {
+      if (isPermanent(error) || attempt >= delays.length) throw error;
+      options.onRetry?.(error, attempt);
+      await (options.sleep ?? defaultSleep)(delays[attempt]);
+    }
+  }
+  throw stopped;
+}
+
+async function processStatus(options: StatusProcessingOptions, now: () => Date): Promise<StatusEventResult> {
+  let parsed: ParsedStatusEvent | undefined;
+  let attempts = 0;
+  let errorCode: string;
+  try {
+    parsed = parseStatusEvent(options.raw ?? "", options.key);
+    const data = parsed.data;
+    await retry(options, () => {
+      attempts++;
+      return options.requests.applyTaskStatusChange(data);
+    }, permanent);
+    return { outcome: "processed" };
+  } catch (error) {
+    if (error === stopped) throw error;
+    if (!parsed && !(error instanceof InvalidStatusEventError)) throw error;
+    errorCode = !parsed || permanent(error) ? "INVALID_STATUS_EVENT" : "STATUS_UPDATE_FAILED";
+  }
+
+  const decoded = parsed?.envelope ?? decode(options.raw);
+  const id = isRecord(decoded?.data) ? decoded.data.requestId : undefined;
+  const key = parsed?.key ?? (uuid(id) ? id : "invalid");
+  const safeMetadata = {
+    ...(uuid(decoded?.id) ? { id: decoded.id } : {}),
+    ...(decoded?.type === "requete.statut_change" ? { type: decoded.type } : {}),
+  };
+  const letter = {
+    ...(parsed?.envelope ?? safeMetadata),
+    failedAt: now().toISOString(),
+    consumer: STATUS_CONSUMER_NAME,
+    attempts: attempts || 1,
+    errorCode,
+    errorMessage: errorCode === "INVALID_STATUS_EVENT" ? "Invalid status event" : "Status update failed",
+  };
+  await retry(options, () => options.publisher.publish(STATUS_DLQ_TOPIC, key, letter));
+  return { outcome: "dead_letter", errorCode };
 }
 
 export async function handleStatusEvent(
@@ -150,73 +177,18 @@ export async function handleStatusEvent(
   publisher: StatusEventPublisher,
   now: () => Date = () => new Date(),
 ): Promise<StatusEventResult> {
-  let parsed: ParsedStatusEvent;
-  try {
-    if (raw === undefined) {
-      throw new InvalidStatusEventError("Status event is empty");
-    }
-    parsed = parseStatusEvent(raw);
-  } catch (error) {
-    if (!(error instanceof InvalidStatusEventError)) throw error;
-    await publisher.publish(
-      STATUS_DLQ_TOPIC,
-      keyFromRaw(raw),
-      buildDeadLetter(raw, envelopeFromRaw(raw), error, now()),
-    );
-    return { outcome: "dead_letter", errorCode: error.errorCode };
-  }
-
-  try {
-    await requests.applyTaskStatusChange(parsed.data);
-    return { outcome: "processed" };
-  } catch (error) {
-    if (!isInvalidInputError(error)) throw error;
-    const invalid = new InvalidStatusEventError(errorMessage(error));
-    await publisher.publish(
-      STATUS_DLQ_TOPIC,
-      parsed.key,
-      buildDeadLetter(raw, parsed.envelope, invalid, now()),
-    );
-    return { outcome: "dead_letter", errorCode: invalid.errorCode };
-  }
+  return processStatus({ raw, requests, publisher, isStopping: () => false }, now);
 }
 
 export async function consumeStatusEvent(
   options: ConsumeStatusEventOptions,
 ): Promise<"processed" | "dead_letter" | "stopped"> {
-  const sleep = options.sleep ?? defaultSleep;
-  const retryDelays = options.retryDelaysMs ?? DEFAULT_STATUS_RETRY_DELAYS_MS;
-  if (retryDelays.length === 0) {
-    throw new Error("At least one status retry delay is required");
+  try {
+    const result = await processStatus(options, () => new Date());
+    await retry(options, options.commit);
+    return result.outcome;
+  } catch (error) {
+    if (error === stopped) return "stopped";
+    throw error;
   }
-
-  let attempt = 0;
-  let result: StatusEventResult | undefined;
-  while (!options.isStopping()) {
-    try {
-      result = await handleStatusEvent(
-        options.raw,
-        options.requests,
-        options.publisher,
-      );
-      break;
-    } catch (error) {
-      options.onRetry?.(error, attempt);
-      await sleep(retryDelays[Math.min(attempt, retryDelays.length - 1)]);
-      attempt += 1;
-    }
-  }
-  if (!result) return "stopped";
-
-  while (!options.isStopping()) {
-    try {
-      await options.commit();
-      return result.outcome;
-    } catch (error) {
-      options.onRetry?.(error, attempt);
-      await sleep(retryDelays[Math.min(attempt, retryDelays.length - 1)]);
-      attempt += 1;
-    }
-  }
-  return "stopped";
 }
