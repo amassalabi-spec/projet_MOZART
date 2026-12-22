@@ -22,4 +22,10 @@ mongosh \
       }
       print("Initialized single-node replica set rs0");
     }
+    for (let attempt = 0; attempt < 60; attempt++) {
+      const hello = db.hello();
+      if (hello.setName === "rs0" && hello.isWritablePrimary) quit(0);
+      sleep(1000);
+    }
+    throw new Error("Replica set rs0 did not elect a primary");
   '

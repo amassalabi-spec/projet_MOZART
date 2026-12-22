@@ -1,3 +1,22 @@
+x-health: &health
+  test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/sante/pret').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+  interval: 10s
+  timeout: 5s
+  retries: 12
+  start_period: 20s
+
+x-catalogue: &catalogue
+  build: ./apps/catalogue
+  environment:
+    CATALOG_DATABASE_URL: postgres://catalog_user:${CATALOG_DB_PASSWORD:-mozart-catalog-local-only}@postgres:5432/catalogue
+    CATALOG_SERVICE_TOKEN: ${CATALOG_SERVICE_TOKEN:-mozart-catalogue-local-only}
+    CATALOG_MANIFEST: /app/manifest.json
+    ALLOWED_SOURCE_IDS: ${ALLOWED_SOURCE_IDS-atelier}
+    KAFKA_BROKERS: kafka:9092
+  volumes:
+    - ./infra/sources/manifest.json:/app/manifest.json:ro
+  restart: unless-stopped
+
 services:
   kafka:
     image: apache/kafka:3.9.1
@@ -18,8 +37,8 @@ services:
       - "127.0.0.1:${KAFKA_HOST_PORT:-29092}:29092"
     healthcheck:
       test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
-      interval: 10s
-      timeout: 5s
+      interval: 30s
+      timeout: 25s
       retries: 12
       start_period: 20s
 
@@ -48,7 +67,7 @@ services:
     ports:
       - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d postgres"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d postgres"]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -84,7 +103,7 @@ services:
       test:
         - CMD-SHELL
         - >-
-          mongosh --quiet --username "$${MONGO_INITDB_ROOT_USERNAME}"
+          mongosh --host mongo:27017 --quiet --username "$${MONGO_INITDB_ROOT_USERNAME}"
           --password "$${MONGO_INITDB_ROOT_PASSWORD}" --authenticationDatabase admin
           --eval 'db.adminCommand({ ping: 1 }).ok' | grep 1
       interval: 10s
@@ -121,6 +140,85 @@ services:
     entrypoint: ["/bin/bash", "/init-replica-set.sh"]
     restart: "no"
 
+  auth:
+    build: ./apps/auth
+    command: ["sh", "-c", "node dist/migrate.js && exec node dist/main.js"]
+    environment:
+      AUTH_DATABASE_URL: postgres://auth_user:${AUTH_DB_PASSWORD:-mozart-auth-local-only}@postgres:5432/auth
+      GATEWAY_SERVICE_TOKEN: ${GATEWAY_SERVICE_TOKEN:-mozart-gateway-local-only}
+      AUTH_EPHEMERAL_KEYS: ${AUTH_EPHEMERAL_KEYS:-true}
+      JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:-}
+      JWT_PREVIOUS_PUBLIC_KEY: ${JWT_PREVIOUS_PUBLIC_KEY:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck: *health
+    restart: unless-stopped
+
+  catalogue:
+    <<: *catalogue
+    command: ["sh", "-c", "node dist/migrate.js && exec node dist/main.js"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck: *health
+
+  catalogue-imports:
+    <<: *catalogue
+    command: ["node", "dist/imports.consumer.js"]
+    depends_on:
+      catalogue:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+
+  source-atelier:
+    image: nginx:1.28-alpine
+    volumes:
+      - ./infra/sources/works:/usr/share/nginx/html/works:ro
+    restart: unless-stopped
+
+  gateway:
+    build: ./apps/gateway
+    environment:
+      GATEWAY_SERVICE_TOKEN: ${GATEWAY_SERVICE_TOKEN:-mozart-gateway-local-only}
+      LIMITE_REQUETES_PAR_MINUTE: ${LIMITE_REQUETES_PAR_MINUTE:-600}
+      AUTH_INTERNAL_URL: http://auth:3000
+      CATALOG_INTERNAL_URL: ${CATALOG_INTERNAL_URL:-http://catalogue:3000}
+      CONTENT_INTERNAL_URL: ${CONTENT_INTERNAL_URL:-http://contenu:3000}
+      REQUESTS_INTERNAL_URL: http://requetes:3000
+    depends_on:
+      auth:
+        condition: service_healthy
+      catalogue:
+        condition: service_healthy
+      contenu:
+        condition: service_healthy
+      requetes:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-3001}:3000"
+    healthcheck: *health
+    restart: unless-stopped
+
+  web:
+    build: ./apps/web
+    environment:
+      AUDIO_ENABLED: ${AUDIO_ENABLED:-true}
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3000}
+      GATEWAY_URL: http://gateway:3000
+    depends_on:
+      gateway:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    healthcheck:
+      <<: *health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+    restart: unless-stopped
+
   contenu:
     build:
       context: ./apps/contenu
@@ -133,7 +231,7 @@ services:
       REQUESTS_SERVICE_TOKEN: ${REQUESTS_SERVICE_TOKEN:-mozart-requests-local-only}
       CATALOG_SERVICE_TOKEN: ${CATALOG_SERVICE_TOKEN:-mozart-catalogue-local-only}
       CATALOG_INTERNAL_URL: ${CATALOG_INTERNAL_URL:-http://catalogue:3000}
-      ALLOWED_SOURCE_IDS: ${ALLOWED_SOURCE_IDS:-}
+      ALLOWED_SOURCE_IDS: ${ALLOWED_SOURCE_IDS-atelier}
     depends_on:
       mongo-rs-init:
         condition: service_completed_successfully
@@ -176,6 +274,7 @@ services:
       GATEWAY_SERVICE_TOKEN: ${GATEWAY_SERVICE_TOKEN:-mozart-gateway-local-only}
       CONTENT_INTERNAL_URL: ${CONTENT_INTERNAL_URL:-http://contenu:3000}
       CONTENT_SERVICE_TOKEN: ${REQUESTS_SERVICE_TOKEN:-mozart-requests-local-only}
+      AUDIO_ENABLED: ${AUDIO_ENABLED:-true}
       CONTENT_TIMEOUT_MS: ${CONTENT_TIMEOUT_MS:-3000}
     depends_on:
       postgres:
@@ -241,11 +340,14 @@ services:
       CONTENT_TIMEOUT_MS: ${CONTENT_TIMEOUT_MS:-3000}
       CONTENT_IMPORT_TIMEOUT_MS: ${CONTENT_IMPORT_TIMEOUT_MS:-10000}
       SOURCE_CONNECTORS: ${SOURCE_CONNECTORS:-}
+      ATELIER_SOURCE_URL: http://source-atelier
       SOURCE_CONNECTOR_TIMEOUT_MS: ${SOURCE_CONNECTOR_TIMEOUT_MS:-10000}
       PROCESSOR_VERSION: ${PROCESSOR_VERSION:-1.1.0}
       AUDIO_ENABLED: ${AUDIO_ENABLED:-true}
       RETRY_DELAYS_MS: ${RETRY_DELAYS_MS:-2000,4000,8000}
     depends_on:
+      source-atelier:
+        condition: service_started
       contenu:
         condition: service_healthy
       kafka:
