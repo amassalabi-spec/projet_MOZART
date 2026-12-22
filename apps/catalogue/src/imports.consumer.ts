@@ -1,130 +1,116 @@
-import { Injectable, OnModuleInit, OnModuleDestroy } from "@nestjs/common";
-import { Kafka, Producer, EachMessagePayload } from "kafkajs";
-import { Pool } from "pg";
+import { Kafka } from "kafkajs";
+import type { Pool } from "pg";
+import { setTimeout as delay } from "node:timers/promises";
+import { openDatabase } from "./migrate";
+import { Sources } from "./sources";
+import { uuid } from "./catalogue.service";
 
-@Injectable()
-export class ImportsKafkaConsumer implements OnModuleInit, OnModuleDestroy {
-  private kafka!: Kafka;
-  private producer!: Producer;
-  private pool!: Pool;
-  private running = false;
+const topic = "mozart.contenu.importe";
+const retries = [2000, 4000, 8000];
 
-  onModuleInit() {
-    this.kafka = new Kafka({
-      clientId: "mozart-catalogue",
-      brokers: (process.env.KAFKA_BROKERS ?? "kafka:9092").split(",").map((b) => b.trim()),
-    });
-    this.producer = this.kafka.producer({ idempotent: true, maxInFlightRequests: 1 });
-    this.pool = new Pool({
-      connectionString:
-        process.env.DATABASE_URL ??
-        "postgres://requests_user:mozart-requests-local-only@localhost:5432/requetes",
-    });
+function exact(object: unknown, fields: string[]): object is Record<string, unknown> {
+  return !!object && typeof object === "object" && !Array.isArray(object)
+    && Object.keys(object).length === fields.length && fields.every(f => Object.hasOwn(object, f));
+}
 
-    this.running = true;
-    this.consume();
+const positive = (x: unknown) => typeof x === "number" && Number.isSafeInteger(x) && x > 0 && x <= 2147483647;
+const isId = (x: unknown) => typeof x === "string" && uuid.test(x);
+
+export function parseImport(raw: string, key: string, sources: Sources) {
+  let envelope: unknown;
+  try { envelope = JSON.parse(raw); } catch { return; }
+  if (!exact(envelope, ["id", "time", "source", "version", "type", "correlationId", "data"])
+    || !isId(envelope.id) || !isId(envelope.correlationId)
+    || envelope.type !== "contenu.importe" || envelope.version !== 2 || envelope.source !== "contenu"
+    || typeof envelope.time !== "string" || !Number.isFinite(Date.parse(envelope.time))) return;
+  const data = envelope.data;
+  if (!exact(data, ["bookId", "contentVersion", "chapterCount", "sourceId", "sourceWorkId", "licenseId"])
+    || !isId(data.bookId) || data.bookId !== key || !positive(data.contentVersion) || !positive(data.chapterCount)
+    || typeof data.sourceId !== "string" || typeof data.sourceWorkId !== "string") return;
+  const work = sources.find(data.sourceId, data.sourceWorkId);
+  if (!work || work.licenseId !== data.licenseId) return;
+  return { ...envelope, data };
+}
+
+interface ImportHandler {
+  db: Pick<Pool, "query">;
+  sources: Sources;
+  deadLetter: (message: Record<string, unknown>) => Promise<void>;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+export async function project(raw: string, key: string, handler: ImportHandler) {
+  const event = parseImport(raw, key, handler.sources);
+  let attempts = 1;
+  if (event) {
+    const d = event.data;
+    while (true) {
+      try {
+        await handler.db.query(`
+          INSERT INTO public_books (book_id, source_id, source_work_id, license_id, chapter_count, content_version)
+          VALUES ($1,$2,$3,$4,$5,$6)
+          ON CONFLICT (book_id) DO UPDATE SET
+            chapter_count = excluded.chapter_count, content_version = excluded.content_version,
+            license_id = excluded.license_id, updated_at = now()
+          WHERE public_books.content_version < excluded.content_version
+            AND public_books.source_id = excluded.source_id
+            AND public_books.source_work_id = excluded.source_work_id`,
+          [d.bookId, d.sourceId, d.sourceWorkId, d.licenseId, d.chapterCount, d.contentVersion]);
+        return;
+      } catch (error) {
+        const code = (error as { code?: string }).code ?? "";
+        if (/^(22|23|42)/.test(code) || attempts > retries.length) break;
+        await (handler.sleep ?? delay)(retries[attempts - 1]);
+        attempts++;
+      }
+    }
   }
+  // Seules les enveloppes validées sont conservées. Un message invalide peut contenir un livre privé.
+  await handler.deadLetter({
+    ...event, consumer: "catalogue", failedAt: new Date().toISOString(), attempts,
+    errorCode: event ? "PROJECTION_FAILED" : "INVALID_IMPORT",
+    errorMessage: event ? "Projection failed" : "Rejected import or invalid provenance",
+  });
+}
 
-  async onModuleDestroy() {
-    this.running = false;
-    // Avoid type error on disconnect; just let the process exit clean up.
-    // await this.producer.disconnect();
-    // await this.kafka.disconnect();
-    await this.pool.end();
-  }
-
-  private async consume(): Promise<void> {
-    if (!this.running) return;
-    const consumer = this.kafka.consumer({ groupId: "catalogue" });
-
+async function main() {
+  const db = openDatabase();
+  const sources = new Sources();
+  const kafka = new Kafka({ clientId: "mozart-catalogue", brokers: (process.env.KAFKA_BROKERS ?? "kafka:9092").split(",") });
+  const consumer = kafka.consumer({ groupId: "catalogue", sessionTimeout: 60000 });
+  const producer = kafka.producer({ idempotent: true, maxInFlightRequests: 1 });
+  let stop!: () => void;
+  const stopped = new Promise<void>(resolve => { stop = resolve; });
+  process.once("SIGTERM", stop);
+  process.once("SIGINT", stop);
+  consumer.on(consumer.events.CRASH, ({ payload }) => {
+    if (!payload.restart) { process.exitCode = 1; stop(); }
+  });
+  try {
+    await producer.connect();
     await consumer.connect();
-    await consumer.subscribe({ topics: ["mozart.contenu.importe"], fromBeginning: false });
-
+    await consumer.subscribe({ topic, fromBeginning: true });
     await consumer.run({
       autoCommit: false,
-      eachMessage: async (message: EachMessagePayload) => {
-        if (!this.running) return;
-
-        const raw = message.message.value?.toString();
-        if (!raw) {
-          await this.produceToDlq(message, "empty message");
-          return;
-        }
-
-        let event;
-        try {
-          event = JSON.parse(raw);
-        } catch {
-          await this.produceToDlq(message, "invalid JSON");
-          return;
-        }
-
-        // Validate v2 and not private (must have sourceId and sourceWorkId)
-        if (
-          event.type !== "contenu.importe" ||
-          event.version !== 2 ||
-          !event.data?.sourceId ||
-          !event.data?.sourceWorkId
-        ) {
-          await this.produceToDlq(message, "unsupported event type or version");
-          return;
-        }
-
-        const { bookId, sourceId, sourceWorkId, licenseId, chapterCount, contentVersion } =
-          event.data;
-
-        // Upsert idempotent into catalogue using bookId
-        const client = await this.pool.connect();
-        try {
-          await client.query(
-            `INSERT INTO public_books (bookId, title, sourceId, sourceWorkId, licenseId, chapterCount, contentVersion, updatedAt)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
-             ON CONFLICT (bookId) DO UPDATE SET
-               title = EXCLUDED.title,
-               sourceId = EXCLUDED.sourceId,
-               sourceWorkId = EXCLUDED.sourceWorkId,
-               licenseId = EXCLUDED.licenseId,
-               chapterCount = EXCLUDED.chapterCount,
-               contentVersion = EXCLUDED.contentVersion,
-               updatedAt = NOW()`,
-            [
-              bookId,
-              event.data.title ?? null,
-              sourceId,
-              sourceWorkId,
-              licenseId ?? null,
-              chapterCount ?? null,
-              contentVersion ?? null,
-            ]
-          );
-          console.log(
-            `Upserted public_book bookId=${bookId} sourceId=${sourceId}`,
-          );
-        } catch (err) {
-          console.error("Failed to upsert public_book", err);
-        } finally {
-          client.release();
-        }
+      eachMessage: async ({ message, partition, heartbeat }) => {
+        const key = message.key?.toString() ?? "";
+        await project(message.value?.toString() ?? "", key, {
+          db, sources,
+          sleep: async ms => { await delay(ms); await heartbeat(); },
+          deadLetter: async value => {
+            await producer.send({ topic: topic + ".dlq", acks: -1,
+              messages: [{ key: uuid.test(key) ? key : "invalid", value: JSON.stringify(value) }] });
+          },
+        });
+        await consumer.commitOffsets([{ topic, partition, offset: String(BigInt(message.offset) + 1n) }]);
       },
     });
-  }
-
-  private async produceToDlq(message: EachMessagePayload, reason: string) {
-    await this.producer.send({
-      topic: `${message.topic}.dlq`,
-      messages: [
-        {
-          key: message.message.key ?? "invalid",
-          value: JSON.stringify({
-            ...(JSON.parse(message.message.value?.toString() ?? "{}") as Record<string, unknown>),
-            failedAt: new Date().toISOString(),
-            consumer: "catalogue",
-            attempts: 1,
-            errorCode: "IMPORT_EVENT_INVALID",
-            errorMessage: reason,
-          }),
-        },
-      ],
-    });
+    await stopped;
+  } finally {
+    await consumer.disconnect();
+    await producer.disconnect();
+    await db.end();
   }
 }
+
+if (require.main === module) void main();
