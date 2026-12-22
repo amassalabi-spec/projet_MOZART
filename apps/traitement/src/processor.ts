@@ -36,6 +36,7 @@ export interface ProcessorDependencies {
   content: ContentClientContract;
   publisher: EventPublisher;
   sources: SourceConnectorProvider;
+  synthesize?: typeof generateWav;
   config: ProcessorConfig;
   sleep?: (milliseconds: number) => Promise<void>;
   now?: () => Date;
@@ -163,12 +164,7 @@ export class MessageProcessor {
         text,
       };
     } else {
-      let audioBase64: string;
-      try {
-        audioBase64 = generateWav(chapter.text, data.options).toString("base64");
-      } catch {
-        throw permanentError("AUDIO_GENERATION_FAILED", "The chapter audio could not be generated");
-      }
+      const audio = await (this.deps.synthesize ?? generateWav)(chapter.text, data.options);
       payload = {
         userId: data.userId,
         bookId: data.bookId,
@@ -176,7 +172,7 @@ export class MessageProcessor {
         kind: "audio",
         options: data.options,
         processorVersion: this.deps.config.processorVersion,
-        audioBase64,
+        audioBase64: audio.toString("base64"),
         mimeType: "audio/wav",
       };
     }

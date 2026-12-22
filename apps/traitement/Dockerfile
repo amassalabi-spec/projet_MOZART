@@ -7,6 +7,7 @@ COPY src ./src
 RUN npm run build && npm prune --omit=dev
 
 FROM node:26-alpine
+RUN apk add --no-cache espeak-ng
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build /app/package*.json ./

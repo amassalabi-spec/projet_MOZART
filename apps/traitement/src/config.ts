@@ -141,9 +141,8 @@ export function loadWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerCo
       10000,
       "SOURCE_CONNECTOR_TIMEOUT_MS",
     ),
-    processorVersion: env.PROCESSOR_VERSION?.trim() || "1.0.0",
-    // No speech synthesis provider is integrated yet. Keep the placeholder
-    // generator disabled by default so it cannot be mistaken for EF-06 audio.
+    processorVersion: env.PROCESSOR_VERSION?.trim() || "1.1.0",
+    // Le conteneur embarque eSpeak NG. Hors Docker, activer après installation.
     audioEnabled: parseBoolean(env.AUDIO_ENABLED, false),
     retryDelaysMs: parseRetryDelays(env.RETRY_DELAYS_MS),
   };

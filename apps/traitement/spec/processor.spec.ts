@@ -25,7 +25,22 @@ import type {
   SourceWork,
   StoreResultInput,
 } from "../src/types";
-import { generateWav } from "../src/wav";
+import { finalizeWav } from "../src/wav";
+
+function testWav() {
+  const wav = Buffer.alloc(48);
+  wav.write("RIFF");
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(22050, 24);
+  wav.writeUInt32LE(44100, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36);
+  return wav;
+}
 
 interface PublishedEvent {
   topic: string;
@@ -179,6 +194,7 @@ function setup(config: Partial<ProcessorConfig> = {}) {
   const sources = new FakeSources();
   const sleeps: number[] = [];
   const processor = new MessageProcessor({
+    synthesize: async () => finalizeWav(testWav()),
     content,
     publisher,
     sources,
@@ -622,7 +638,7 @@ test("import completion retries after transient failures and failed imports are 
   assert.equal(content.failedImports.at(-1)?.importId, failing.data.importId);
 });
 
-test("summary and WAV generators are deterministic and bounded", () => {
+test("summary length is deterministic and bounded", () => {
   const text = "Première phrase. Deuxième phrase ! Troisième phrase ? Quatrième phrase.";
   const short = generateSummary(text, { summaryLength: "short" });
   const medium = generateSummary(text, { summaryLength: "medium" });
@@ -632,17 +648,18 @@ test("summary and WAV generators are deterministic and bounded", () => {
   assert.equal(generateSummary("Sans ponctuation", {}), "Sans ponctuation");
   assert.equal(generateSummary("a ".repeat(2000), { summaryLength: "short" }).length <= 700, true);
 
-  const first = generateWav("Bonjour le monde", { speed: 1 });
-  const second = generateWav("Bonjour le monde", { speed: 1 });
-  const chat = generateWav("Le petit chat dort dans le jardin", { speed: 1 });
-  const chien = generateWav("Le petit chien court vers la maison", { speed: 1 });
-  assert.deepEqual(first, second);
-  assert.notDeepEqual(chat, chien);
+});
+
+test("la taille du flux WAV est corrigée et les sorties invalides sont refusées", () => {
+  assert.throws(() => finalizeWav(Buffer.alloc(44)));
+  assert.throws(() => finalizeWav(Buffer.alloc(256)));
+  const first = finalizeWav(testWav());
+  assert.equal(first.readUInt32LE(4), first.length - 8);
   assert.equal(first.toString("ascii", 0, 4), "RIFF");
   assert.equal(first.toString("ascii", 8, 12), "WAVE");
   assert.equal(first.readUInt16LE(20), 1);
   assert.equal(first.readUInt16LE(22), 1);
-  assert.equal(first.readUInt32LE(24), 16_000);
+  assert.equal(first.readUInt32LE(24), 22_050);
   assert.equal(first.readUInt16LE(34), 16);
   assert.equal(first.readUInt32LE(40), first.length - 44);
 });
