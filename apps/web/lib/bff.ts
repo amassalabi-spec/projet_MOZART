@@ -144,7 +144,11 @@ export async function handle(req: Request, config: Config) {
       const value = upstream.headers.get(key);
       if (value) headers.set(key, value);
     }
-    if (audio) return new Response(upstream.body, { status, headers });
+    if (audio) {
+      const length = upstream.headers.get("content-length");
+      if (length && !upstream.headers.has("content-encoding")) headers.set("Content-Length", length);
+      return new Response(upstream.body, { status, headers });
+    }
     return Response.json(await publicJson(upstream, token), { status, headers });
   } catch {
     return deadline.aborted ? problem(504, "Délai de la passerelle dépassé")
