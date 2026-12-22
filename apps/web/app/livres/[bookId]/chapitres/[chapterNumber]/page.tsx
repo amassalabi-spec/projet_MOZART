@@ -3,11 +3,13 @@
 import { Suspense, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import { RequireAuth } from "../../../../../components/RequireAuth";
+import { RequestForm } from "../../../../../components/RequestForm";
 import { Failure, Resource } from "../../../../../components/Collection";
 import { ApiError } from "../../../../../lib/api";
 import { chapterNavigation, chapterNumber, normalizeChapter, normalizeChapters, validBookId } from "../../../../../lib/catalogue";
 
-function Reader({ chapter, chapters, current, base, suffix }: {
+function Reader({ chapter, chapters, current, base, suffix, bookId }: {
+  bookId: string;
   chapter: ReturnType<typeof normalizeChapter>;
   chapters: ReturnType<typeof normalizeChapters>;
   current: number;
@@ -28,6 +30,7 @@ function Reader({ chapter, chapters, current, base, suffix }: {
         <option value="1.5">Grande</option><option value="2">Très grande</option>
       </select></label>
     </section>
+    <RequestForm bookId={bookId} number={current} path={base + current + suffix} />
     <div className="prose" style={{ fontSize: size + "rem" }}>
       {chapter.text.split(/\r?\n(?:[ \t]*\r?\n)+/).map((paragraph, i) => <p key={i}>{paragraph}</p>)}
     </div>
@@ -59,7 +62,7 @@ function Chapter() {
         const [data, list] = await Promise.all([get(`/api/v1${path}`), get(`/api/v1${book}/chapitres`)]);
         return { chapter: normalizeChapter(data, params.bookId, current), chapters: normalizeChapters(list) };
       }}>
-        {data => <Reader {...data} current={current} base={base} suffix={suffix} />}
+        {data => <Reader {...data} bookId={params.bookId} current={current} base={base} suffix={suffix} />}
       </Resource>}
   </section>;
   return personal ? <RequireAuth>{() => content}</RequireAuth> : content;

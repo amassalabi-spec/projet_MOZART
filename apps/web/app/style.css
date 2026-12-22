@@ -118,6 +118,17 @@ small { display: block; font-size: .9rem; }
 .chapter-actions label:first-child { flex: 1 1 16rem; }
 .prose { font: 1.25rem/1.8 Georgia, serif; white-space: pre-wrap; overflow-wrap: anywhere; }
 .prose p { margin-block: 1.25em; }
+.request-panel { border-bottom: 1px solid #bbc8bf; padding-bottom: 1rem; }
+.request-panel summary { cursor: pointer; font-weight: 650; }
+.request-panel form { grid-template-columns: minmax(0, 1fr); }
+.request-panel fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.request-panel legend { padding: 0; }
+.formats { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; margin-top: .5rem; }
+.formats label { display: flex; gap: .55rem; align-items: center; padding-block: .5rem; }
+.formats input { width: 1.2rem; height: 1.2rem; margin: 0; accent-color: #155347; }
+.request-panel [role="status"]:not(:empty) { margin-block: 1rem; }
+.collection button { max-width: 100%; white-space: normal; }
+audio { display: block; width: 100%; max-width: 100%; min-width: 0; }
 @media (max-width: 46rem) {
   .search { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .search label:first-child, .search button { grid-column: 1 / -1; }
