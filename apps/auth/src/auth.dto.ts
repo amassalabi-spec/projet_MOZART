@@ -1,24 +1,15 @@
-import { IsEmail, IsString, MinLength, Matches } from "class-validator";
+import { BadRequestException } from "@nestjs/common";
 
-export class SignupDto {
-  @IsEmail()
-  email: string;
-
-  @IsString()
-  @MinLength(8)
-  @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/, {
-    message: "Le mot de passe doit contenir au moins une majuscule, un chiffre et un symbole",
-  })
-  password: string;
-
-  @IsString()
-  name: string;
-}
-
-export class SigninDto {
-  @IsEmail()
-  email: string;
-
-  @IsString()
-  password: string;
+export function credentials(body: unknown, signup: boolean) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new BadRequestException();
+  const { email, password, displayName } = body as Record<string, unknown>;
+  const normalized = typeof email === "string" ? email.trim().toLowerCase() : "";
+  if (normalized.length > 254 || !/^[^\s@\x00-\x1f]+@[^\s@\x00-\x1f]+\.[^\s@\x00-\x1f]+$/.test(normalized)
+    || typeof password !== "string" || !password.length || password.length > 256
+    || (signup && password.length < 8)
+    || (displayName !== undefined && (typeof displayName !== "string"
+      || displayName.trim().length > 100 || /[\x00-\x1f]/.test(displayName)))) {
+    throw new BadRequestException("Données de compte invalides");
+  }
+  return { email: normalized, password, displayName: displayName?.trim() || null };
 }
